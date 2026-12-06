@@ -63,7 +63,7 @@ button { font: inherit; color: inherit; }
   left: calc(10px + var(--safe-left));
   right: calc(10px + var(--safe-right));
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
   gap: 8px;
   pointer-events: none;
@@ -82,6 +82,7 @@ button { font: inherit; color: inherit; }
 .brand-title { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 20px; letter-spacing: 0.2px; color: var(--ink); }
 .brand-mode { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.8px; }
 
+.score-col { min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .score-plaque {
   min-width: 150px;
   padding: 6px 22px 7px;
@@ -97,7 +98,7 @@ button { font: inherit; color: inherit; }
 .score-best { font-size: 12px; font-weight: 700; color: var(--ink-soft); margin-top: 2px; }
 .score-best b { color: var(--terracotta-d); }
 
-.chips { display: flex; gap: 6px; justify-content: center; margin-top: 6px; min-height: 26px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; min-height: 26px; }
 .chip {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 10px 3px 7px; border-radius: 999px;
@@ -106,10 +107,15 @@ button { font: inherit; color: inherit; }
   box-shadow: 0 2px 6px rgba(74, 48, 34, 0.15);
   transition: opacity 0.25s, transform 0.25s;
 }
-.chip svg { width: 15px; height: 15px; }
-.chip.hidden { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+.chip svg { width: 15px; height: 15px; flex: none; }
+.chip span { white-space: nowrap; }
+.chip.hidden { display: none; }
 .chip.streak { background: #fbe3b0; border-color: #e8bf6c; }
 .chip.leaf { background: #f6dcc4; border-color: #e3b48c; }
+.chip.mode { background: #e9eed8; border-color: #c4cc9f; }
+.chip.mode svg { stroke: var(--ink); }
+@media (min-width: 721px) and (min-height: 521px) { .chip.mode { display: none; } }
+@media (pointer: coarse) { .kbd-only { display: none; } }
 
 .hud-actions { justify-self: end; display: flex; gap: 8px; }
 .icon-btn {
@@ -194,7 +200,7 @@ button { font: inherit; color: inherit; }
 .btn.primary { background: var(--terracotta); border-color: var(--terracotta-d); color: #fff7ea; box-shadow: 0 3px 0 var(--terracotta-d), 0 8px 16px rgba(169, 82, 58, 0.3); }
 .btn.primary:active { box-shadow: 0 1px 0 var(--terracotta-d); }
 .btn.big { padding: 15px 26px; font-size: 19px; font-family: 'Fredoka', sans-serif; font-weight: 600; }
-.btn svg { width: 18px; height: 18px; }
+.btn svg { width: 18px; height: 18px; stroke: currentColor; flex: none; }
 .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
 
 /* settings */
@@ -232,7 +238,8 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .stat span { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translate(-50%, 20px);
-  padding: 10px 18px; border-radius: 999px; font-weight: 700; opacity: 0; transition: all 0.25s; z-index: 20; pointer-events: none;
+  padding: 10px 18px; border-radius: 16px; font-weight: 700; opacity: 0; transition: all 0.25s; z-index: 20; pointer-events: none;
+  width: max-content; max-width: min(360px, calc(100% - 32px)); text-align: center; line-height: 1.35;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -271,7 +278,7 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 720px), (max-height: 520px) {
-  .hud { grid-template-columns: auto 1fr auto; top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right)); }
+  .hud { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right)); }
   .brand { padding: 5px; border-radius: 14px; }
   .brand-text { display: none; }
   .brand-logo { width: 34px; height: 34px; }

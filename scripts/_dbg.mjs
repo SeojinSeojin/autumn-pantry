@@ -1,0 +1,10 @@
+import { chromium, devices } from '@playwright/test';
+const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+const page = await ctx.newPage();
+await page.goto('http://127.0.0.1:4188/?test=1');
+await page.waitForFunction(() => window.__ap, null, { timeout: 30000 });
+await page.waitForTimeout(1500);
+console.log(JSON.stringify(await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio, docW: document.documentElement.scrollWidth, hud: [...document.querySelectorAll('.hud > *, .hud-actions > *')].map((e) => { const r = e.getBoundingClientRect(); return [e.className, Math.round(r.left), Math.round(r.right), getComputedStyle(e).display]; }) }))));
+await page.screenshot({ path: '/private/tmp/claude-501/-Users-kimseojin-squirl/b363dfe8-af01-42d2-aadb-04383a0c5920/scratchpad/pixel7.png' });
+await browser.close();

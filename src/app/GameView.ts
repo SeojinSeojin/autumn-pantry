@@ -44,7 +44,8 @@ interface DragState {
   snap: { x: number; y: number; valid: boolean; near: boolean } | null;
 }
 
-const LIFT = 0.95;
+export const LIFT = 0.95;
+export const touchOffset = (mode: 'portrait' | 'landscape') => (mode === 'portrait' ? 2.0 : 1.7);
 const ease = {
   outBack: (k: number) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); },
   outCubic: (k: number) => 1 - Math.pow(1 - k, 3),
@@ -421,7 +422,7 @@ export class GameView {
     const p = this.stage.screenToPlane(clientX, clientY, LIFT);
     if (!p) return;
     // Keep the piece visible above the finger on touch screens.
-    if (d.pointerType === 'touch' || d.pointerType === 'pen') p.z -= this.stage.layout.mode === 'portrait' ? 2.0 : 1.7;
+    if (d.pointerType === 'touch' || d.pointerType === 'pen') p.z -= touchOffset(this.stage.layout.mode);
     d.target.copy(p);
     const piece = this.game.tray[d.slot]!;
     const { cells, cx, cy } = this.pieceOffsets(piece, this.rotations[d.slot]);
@@ -590,7 +591,7 @@ export class GameView {
     this.audio.rotate();
     if (this.drag && this.drag.slot === slot) {
       this.drag.snap = null;
-      const sp = this.stage.toScreen(this.drag.target.clone().setY(LIFT).add(new THREE.Vector3(0, 0, this.drag.pointerType === 'touch' ? (this.stage.layout.mode === 'portrait' ? 2.0 : 1.7) : 0)));
+      const sp = this.stage.toScreen(this.drag.target.clone().setY(LIFT).add(new THREE.Vector3(0, 0, this.drag.pointerType === 'touch' || this.drag.pointerType === 'pen' ? touchOffset(this.stage.layout.mode) : 0)));
       this.updateDragTarget(sp.x, sp.y);
     } else if (this.preview && this.selected === slot) {
       const piece = this.game.tray[slot]!;
@@ -902,6 +903,11 @@ export class GameView {
 
   private tween(dur: number, delay: number, update: (k: number) => void, done?: () => void): void {
     this.tweens.push({ t: 0, dur: Math.max(0.001, dur), delay, update, done });
+  }
+
+  /** Number of food items currently mapped to board cells (for consistency checks). */
+  visualBoardCount(): { food: number; leaves: number } {
+    return { food: this.cellItems.filter((x) => x).length, leaves: this.leafMeshes.size };
   }
 
   /** True while any animation is running (used by tests / screenshots). */

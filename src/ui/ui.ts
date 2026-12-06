@@ -46,6 +46,7 @@ export class UI {
   private modeEl!: HTMLElement;
   private streakChip!: HTMLElement;
   private leafChip!: HTMLElement;
+  private modeChip!: HTMLElement;
   private seg!: HTMLElement;
   private rotBtns: HTMLButtonElement[] = [];
   private popups = el('div', 'popups');
@@ -111,9 +112,10 @@ export class UI {
     const chips = el('div', 'chips');
     this.streakChip = el('span', 'chip streak hidden', `${ICONS.spark}<span>Streak ×1</span>`);
     this.leafChip = el('span', 'chip leaf hidden', `${ICONS.leaf}<span>Leaves next</span>`);
+    this.modeChip = el('span', 'chip mode hidden', `${ICONS.calendar}<span>Daily</span>`);
     this.streakChip.title = 'Collect at least every other placement to keep your streak';
     this.leafChip.title = 'Leaves land on the marked spots when the next round starts. Fill a spot to block its leaf.';
-    chips.append(this.streakChip, this.leafChip);
+    chips.append(this.modeChip, this.streakChip, this.leafChip);
     score.append(plaque, chips);
 
     const actions = el('div', 'hud-actions');
@@ -149,6 +151,8 @@ export class UI {
 
   setMode(mode: GameMode, dateKey: string): void {
     this.modeEl.textContent = mode === 'daily' ? `Daily · ${dateKey.slice(5).replace('-', '/')}` : 'Classic';
+    this.modeChip.classList.toggle('hidden', mode !== 'daily');
+    (this.modeChip.querySelector('span') as HTMLElement).textContent = `Daily ${dateKey.slice(5).replace('-', '/')}`;
     this.seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   }
 
@@ -174,7 +178,7 @@ export class UI {
     this.streakChip.classList.toggle('hidden', streak < 2);
     (this.streakChip.querySelector('span') as HTMLElement).textContent = `Streak ×${streakMult}`;
     this.leafChip.classList.toggle('hidden', leavesNext <= 0);
-    (this.leafChip.querySelector('span') as HTMLElement).textContent = `${leavesNext} leaf${leavesNext === 1 ? '' : 'ves'} next round`;
+    (this.leafChip.querySelector('span') as HTMLElement).textContent = `${leavesNext} ${leavesNext === 1 ? 'leaf' : 'leaves'} next${innerWidth > 720 ? ' round' : ''}`;
   }
 
   announce(text: string): void { this.live.textContent = text; }
@@ -264,7 +268,7 @@ export class UI {
         <button class="btn" data-act="restart">${ICONS.restart} Restart</button>
       </div>
       <div class="btn-row"><button class="btn primary big" data-act="resume">${ICONS.play} Resume</button></div>
-      <p class="small-print">Made with free & open assets — <a href="./ASSET_CREDITS.md" target="_blank" rel="noopener">credits</a>.<br>Shortcuts: <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> pick · <span class="kbd">R</span> rotate · arrows move · <span class="kbd">Enter</span> place · <span class="kbd">Esc</span> cancel</p>
+      <p class="small-print">Made with free & open assets — <a href="./ASSET_CREDITS.md" target="_blank" rel="noopener">credits</a>.<span class="kbd-only"><br>Shortcuts: <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> pick · <span class="kbd">R</span> rotate · arrows move · <span class="kbd">Enter</span> place · <span class="kbd">Esc</span> cancel</span></p>
     `);
     const cur: Settings = { ...s };
     this.modal.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
@@ -340,6 +344,7 @@ export class UI {
   // ------------------------------------------------------------------ tutorial coach
 
   coach(text: string, step: number, steps: number, position: 'top' | 'bottom', onSkip: () => void, onNext?: () => void): void {
+    if (innerWidth / innerHeight < 1.12) position = 'bottom';
     if (!this.coachEl) {
       this.coachEl = el('div', 'coach plaque');
       this.root.appendChild(this.coachEl);

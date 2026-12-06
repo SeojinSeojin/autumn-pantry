@@ -20,7 +20,8 @@ import { Stage, type Quality } from '../render/stage';
 import { UI } from '../ui/ui';
 import { Rng } from '../core/rng';
 import { greedyStrategy, randomStrategy } from '../sim/strategies';
-import { GameView } from './GameView';
+import { GameView, LIFT, touchOffset } from './GameView';
+import { pieceCells, shapeBounds } from '../core/pieces';
 import { TUTORIAL_STEPS, makeTutorialGame } from './tutorial';
 
 const SQUIRREL_ASSET = 'characters/squirrel.glb';
@@ -116,6 +117,8 @@ export class App {
 
     this.bindInput();
     this.chooseInitialGame();
+    // Compile shaders behind the loading screen to avoid a first-frame hitch.
+    try { await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera); } catch { /* optional */ }
     this.stage.renderer.setAnimationLoop((t) => this.frame(t));
     this.ui.loadingDone();
     if (!this.persist.isTutorialDone() && !this.testMode) setTimeout(() => this.startTutorial(), 500);
@@ -239,7 +242,7 @@ export class App {
     this.view.clearBasket();
     this.view.attach(game, true);
     if (this.squirrel.isSleeping) this.squirrel.wake();
-    this.env.setSeason(this.seasonFor(game.round));
+    this.applySeason(game.round);
     this.ui.setMode(mode, this.dateKey);
     this.ui.setScore(game.score, this.bestFor(), false);
     this.updateChips();
@@ -251,7 +254,20 @@ export class App {
     return this.mode === 'daily' ? this.persist.getDaily(this.dateKey).best : this.persist.getBest();
   }
 
-  private seasonFor(round: number): number { return Math.min(1, Math.max(0, (round - 4) / 34)); }
+  private seasonFor(round: number): number { return Math.min(1, Math.max(0, (round - 4) / 30)); }
+
+  /** Autumn -> first snow: environment tint plus cooler, softer light. */
+  private applySeason(round: number): void {
+    const s = this.seasonFor(round);
+    this.env.setSeason(s);
+    const f = THREE.MathUtils.smoothstep(s, 0.3, 1);
+    this.stage.sun.color.lerpColors(new THREE.Color('#ffd7a3'), new THREE.Color('#eef1ff'), f);
+    this.stage.hemi.color.lerpColors(new THREE.Color('#fff3dc'), new THREE.Color('#eef2fb'), f);
+    const bg = new THREE.Color('#ecd3ad').lerp(new THREE.Color('#e6e4e2'), f);
+    (this.stage.scene.background as THREE.Color).copy(bg);
+    (this.stage.scene.fog as THREE.Fog).color.copy(bg);
+    document.body.style.background = `#${bg.getHexString()}`;
+  }
 
   restart(): void {
     if (this.tutorialStep >= 0) { this.finishTutorial(); return; }
@@ -284,7 +300,7 @@ export class App {
     this.lastInputAt = performance.now();
     this.ui.setScore(this.game.score, this.tutorialStep >= 0 ? 0 : this.bestFor());
     this.updateChips();
-    if (r.dealt) this.env.setSeason(this.seasonFor(this.game.round));
+    if (r.dealt) this.applySeason(this.game.round);
     if (r.collected.length) this.ui.announce(`Collected ${r.collected.reduce((a, g) => a + g.cells.length, 0)} items. Score ${this.game.score}.`);
     if (this.tutorialStep >= 0) { this.onTutorialMove(r); return; }
     this.persistGame();
@@ -498,10 +514,22 @@ export class App {
         mode: this.mode, score: this.game.score, round: this.game.round, gameOver: this.game.gameOver,
         board: this.game.board.toRows(), tray: this.game.tray, seed: this.game.seed, stats: this.game.stats,
         animating: this.view.animating, pending: this.game.pendingLeaves, tutorial: this.tutorialStep,
+        visualCount: this.view.visualBoardCount(),
         modal: this.ui.openModalName,
       }),
       render: () => this.stage.getRenderInfo(),
-      cellScreen: (x: number, y: number) => this.stage.toScreen(this.board.cellCenter(x, y)),
+      cellScreen: (x: number, y: number, lift = 0) => this.stage.toScreen(this.board.cellCenter(x, y).setY(lift)),
+      /** Screen point at which releasing a drag of `slot` snaps it to anchor (ax, ay). */
+      anchorScreen: (slot: number, ax: number, ay: number, touch = false) => {
+        const piece = this.game.tray[slot];
+        if (!piece) return null;
+        const cells = pieceCells(piece.shape, this.view.rotations[slot]);
+        const b = shapeBounds(cells);
+        const p = this.board.cellCenter(ax + (b.w - 1) / 2, ay + (b.h - 1) / 2).setY(LIFT);
+        if (touch) p.z += touchOffset(this.stage.layout.mode);
+        return this.stage.toScreen(p);
+      },
+      rotations: () => this.view.rotations.slice(),
       slotScreen: (i: number) => this.stage.toScreen(this.stage.layout.traySlots[i]),
       layout: () => this.stage.layout.mode,
       startTutorial: () => this.startTutorial(),
@@ -513,6 +541,7 @@ export class App {
         }
         this.view.attach(this.game, false);
       },
+      season: (round: number) => this.applySeason(round),
       forceGameOver: () => { this.game.gameOver = true; this.handleGameOver(10); },
       select: (i: number) => this.view.keySelect(i),
       /** Plays one move through the real view (animations, audio, events). */

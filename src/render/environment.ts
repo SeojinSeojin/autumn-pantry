@@ -297,6 +297,32 @@ export async function createEnvironment(onProgress?: (d: number, t: number) => v
   }));
   group.add(dust);
 
+  // Snow cover that fades in late in the season (soft white patches).
+  const snowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const ctx = c.getContext('2d')!;
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * 512, y = rnd() * 512, r = 10 + rnd() * 46;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${0.35 + rnd() * 0.4})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    return t;
+  })();
+  const snowMat = new THREE.MeshStandardMaterial({ color: '#f7f9fc', alphaMap: snowTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1 });
+  const snowLayer = new THREE.Mesh(new THREE.CircleGeometry(30, 48).rotateX(-Math.PI / 2), snowMat);
+  snowLayer.position.y = -0.335;
+  snowLayer.receiveShadow = true;
+  snowLayer.renderOrder = -2;
+  snowLayer.visible = false;
+  group.add(snowLayer);
+
   let reduced = false;
   let particles = true;
   let season = 0;
@@ -311,10 +337,14 @@ export async function createEnvironment(onProgress?: (d: number, t: number) => v
     setQualityParticles(e) { particles = e; falling.visible = e; dust.visible = e; },
     setSeason(s) {
       season = THREE.MathUtils.clamp(s, 0, 1);
-      const frostAmt = THREE.MathUtils.smoothstep(season, 0.45, 1) * 0.55;
-      (ground.material as THREE.MeshStandardMaterial).color.copy(groundBase).lerp(frost, frostAmt);
-      foliageMat.color.copy(groundBase).lerp(frost, frostAmt * 0.7);
-      litterMat.color.copy(groundBase).lerp(frost, frostAmt * 0.6);
+      const frostAmt = THREE.MathUtils.smoothstep(season, 0.35, 1);
+      (ground.material as THREE.MeshStandardMaterial).color.copy(groundBase).lerp(frost, frostAmt * 0.5);
+      foliageMat.color.copy(groundBase).lerp(frost, frostAmt * 0.45);
+      foliageMat.emissive.set('#ffffff').multiplyScalar(frostAmt * 0.1);
+      solidMat.emissive.set('#ffffff').multiplyScalar(frostAmt * 0.05);
+      litterMat.color.copy(groundBase).lerp(frost, frostAmt * 0.5);
+      snowMat.opacity = THREE.MathUtils.smoothstep(season, 0.5, 1) * 0.9;
+      snowLayer.visible = snowMat.opacity > 0.01;
     },
     update(dt, t) {
       sway.uTime.value = t;

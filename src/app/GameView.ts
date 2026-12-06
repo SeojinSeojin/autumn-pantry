@@ -62,6 +62,9 @@ export class GameView {
   inputEnabled = true;
   reducedMotion = false;
   private cellItems: (FoodItem | null)[] = [];
+  /** Tray wobble after a drop: tilt springs (x, z), a vertical dip (y) and a fading high-frequency buzz. */
+  private trayShake = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, buzz: 0 };
+  private onBoard = new Set<FoodItem>();
   /** Fallen leaves on the tray (transform proxies; drawn by `leafInst`). */
   private leafMeshes = new Map<number, THREE.Object3D>();
   private trayItems: FoodItem[][] = [[], [], []];
@@ -821,11 +824,58 @@ export class GameView {
   }
 
   /**
+   * The thump makes the tray tremble: it dips on the side the piece hit, rocks back and forth a couple of
+   * times and buzzes briefly. Bigger pieces hit harder; reduced motion keeps it to a faint nudge.
+   */
+  private kickTray(cells: readonly (readonly [number, number])[]): void {
+    const c = new THREE.Vector3();
+    cells.forEach(([x, y]) => c.add(this.board.cellCenter(x, y)));
+    c.divideScalar(Math.max(1, cells.length));
+    const h = this.board.halfExtent || 1;
+    const s = (this.reducedMotion ? 0.3 : 1) * (0.7 + cells.length * 0.1);
+    const st = this.trayShake;
+    // rotation.x > 0 lowers the +z side; rotation.z > 0 raises the +x side
+    st.vx += (c.z / h) * 0.3 * s;
+    st.vz -= (c.x / h) * 0.3 * s;
+    st.vy -= 0.4 * s;
+    st.buzz = Math.min(1, st.buzz + (this.reducedMotion ? 0 : 0.6 + cells.length * 0.1));
+  }
+
+  private updateTrayShake(dt: number): void {
+    const st = this.trayShake;
+    const K = 260, C = 9, KY = 420, CY = 15;
+    st.vx += (-K * st.x - C * st.vx) * dt; st.x += st.vx * dt;
+    st.vz += (-K * st.z - C * st.vz) * dt; st.z += st.vz * dt;
+    st.vy += (-KY * st.y - CY * st.vy) * dt; st.y += st.vy * dt;
+    st.buzz = Math.max(0, st.buzz - dt * 4.5);
+    const g = this.board.group;
+    const active = st.buzz > 0 || Math.abs(st.x) + Math.abs(st.z) + Math.abs(st.y) > 2e-5
+      || Math.abs(st.vx) + Math.abs(st.vz) + Math.abs(st.vy) > 2e-4;
+    if (!active) {
+      if (this.food.boardTransform) {
+        Object.assign(st, { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0 });
+        g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.updateMatrix();
+        this.food.boardTransform = null;
+      }
+      return;
+    }
+    const b = st.buzz * st.buzz, t = this.time;
+    g.rotation.set(st.x + b * 0.004 * Math.sin(t * 83), 0, st.z + b * 0.004 * Math.sin(t * 71 + 1.3));
+    g.position.set(b * 0.012 * Math.sin(t * 67), st.y + b * 0.008 * Math.sin(t * 97 + 0.7), b * 0.012 * Math.sin(t * 59 + 2.1));
+    g.updateMatrix();
+    this.onBoard.clear();
+    for (const it of this.cellItems) if (it) this.onBoard.add(it);
+    this.food.boardItems = this.onBoard;
+    this.food.boardTransform = g.matrix;
+  }
+
+  /**
    * After the whole piece lands: nearby food gets jostled by the thump, and same-food neighbours that the
    * piece now touches do a happy hop with a little glint, so connections read at a glance.
    */
   private onPieceLanded(cells: (readonly [number, number])[], collected: Set<number>, g: number): void {
     const W = this.game.board.width, H = this.game.board.height;
+    this.kickTray(cells);
     const placed = new Set(cells.map(([x, y]) => y * W + x));
     const placedType = new Map<number, number>();
     for (const idx of placed) { const t = this.game.board.get(idx % W, Math.floor(idx / W)); if (t >= 0) placedType.set(idx, t); }
@@ -1459,6 +1509,7 @@ export class GameView {
     this.basketBounce = Math.max(0, this.basketBounce - dt * 4);
     const bb = Math.sin(this.basketBounce * Math.PI) * 0.08;
     this.basket.scale.set(1 + bb, 1 - bb, 1 + bb);
+    this.updateTrayShake(dt);
     this.board.update(dt, this.time);
   }
 }

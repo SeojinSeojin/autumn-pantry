@@ -639,6 +639,7 @@ export class App {
       },
       /** Plays an idle scene now ('bury' | 'leaf'); returns false if no spot is visible. */
       squirrelScene: (kind: 'bury' | 'leaf') => this.view.runIdleScript(kind),
+      tray: () => { const g = this.board.group; return { rx: g.rotation.x, rz: g.rotation.z, y: g.position.y, x: g.position.x }; },
       squirrel: () => ({ scripted: this.squirrel.scripted, busy: this.squirrel.isBusy, worry: this.squirrel.worry }),
       setCosmetics: (c: Cosmetics) => { this.cosmetics = c; this.persist.setCosmetics(c); this.applyCosmetics(); },
     };

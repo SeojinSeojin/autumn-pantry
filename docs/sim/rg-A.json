@@ -1,0 +1,58 @@
+{
+  "games": 30,
+  "maxMoves": 600,
+  "results": {
+    "A: single-food pieces, no leaves (spec baseline)": [
+      {
+        "strategy": "random",
+        "games": 30,
+        "moves": {
+          "mean": 54.1,
+          "p10": 28,
+          "p50": 47,
+          "p90": 92
+        },
+        "score": {
+          "mean": 2428.133333333333,
+          "p10": 451,
+          "p50": 1754,
+          "p90": 5856
+        },
+        "groupsPerMove": 0.2951324707332101,
+        "largestGroupMean": 7.633333333333334,
+        "largestGroupMax": 10,
+        "longestStreakMean": 5.466666666666667,
+        "multiGroupPerGame": 0,
+        "avgOccupancy": 0.48599242156398165,
+        "avgLegalMoves": 54.90821362802113,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "greedy",
+        "games": 30,
+        "moves": {
+          "mean": 600,
+          "p10": 600,
+          "p50": 600,
+          "p90": 600
+        },
+        "score": {
+          "mean": 54577.36666666667,
+          "p10": 51573,
+          "p50": 54428,
+          "p90": 58968
+        },
+        "groupsPerMove": 0.4716666666666667,
+        "largestGroupMean": 6.633333333333334,
+        "largestGroupMax": 7,
+        "longestStreakMean": 34.06666666666667,
+        "multiGroupPerGame": 0,
+        "avgOccupancy": 0.12019501133786883,
+        "avgLegalMoves": 130.83888888888887,
+        "cappedRate": 1,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

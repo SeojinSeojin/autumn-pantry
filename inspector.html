@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autumn Pantry — Asset Inspector (dev)</title>
+  <style>
+    html,body{margin:0;height:100%;background:#2b2420;color:#f5ead6;font:12px/1.3 system-ui,sans-serif;overflow:hidden}
+    #labels div{position:absolute;transform:translate(-50%,0);white-space:nowrap;background:#0008;padding:1px 4px;border-radius:3px;pointer-events:none}
+    #panel{position:absolute;top:8px;left:8px;background:#000a;padding:8px;border-radius:6px;max-width:320px}
+  </style>
+</head>
+<body>
+  <div id="labels"></div>
+  <div id="panel"></div>
+  <script type="module" src="/src/inspector.ts"></script>
+</body>
+</html>

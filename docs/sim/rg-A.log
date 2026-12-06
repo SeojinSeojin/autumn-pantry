@@ -1,0 +1,4 @@
+A: single-food pieces, no leaves (spec baseline) random   moves μ    54 [p10     28 p50     47 p90     92] score μ  2428 p50   1754 | grp/mv  0.295 maxGrp μ   7.6 (10) streak μ   5.5 multi/g    0.0 occ     49% legal     55 capped      0% early      0%  (1s)
+A: single-food pieces, no leaves (spec baseline) greedy   moves μ   600 [p10    600 p50    600 p90    600] score μ 54577 p50  54428 | grp/mv  0.472 maxGrp μ   6.6 (7) streak μ  34.1 multi/g    0.0 occ     12% legal    131 capped    100% early      0%  (17s)
+
+wrote docs/sim/rg-A.json

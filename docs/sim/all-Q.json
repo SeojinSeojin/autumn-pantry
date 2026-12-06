@@ -1,0 +1,83 @@
+{
+  "games": 40,
+  "maxMoves": 600,
+  "results": {
+    "Q: bundles 25%->50% (+1%/rd), leaves grow/4 max 8, streak window 3": [
+      {
+        "strategy": "random",
+        "games": 40,
+        "moves": {
+          "mean": 30.425,
+          "p10": 22,
+          "p50": 31,
+          "p90": 42
+        },
+        "score": {
+          "mean": 874.5,
+          "p10": 285,
+          "p50": 767,
+          "p90": 1856
+        },
+        "groupsPerMove": 0.23007395234182415,
+        "largestGroupMean": 6.525,
+        "largestGroupMax": 9,
+        "longestStreakMean": 3.675,
+        "multiGroupPerGame": 0.075,
+        "avgOccupancy": 0.4632658851601933,
+        "avgLegalMoves": 68.09803882450773,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "greedy",
+        "games": 40,
+        "moves": {
+          "mean": 75.825,
+          "p10": 59,
+          "p50": 75,
+          "p90": 93
+        },
+        "score": {
+          "mean": 6359.725,
+          "p10": 3565,
+          "p50": 6529,
+          "p90": 8843
+        },
+        "groupsPerMove": 0.44741180349488957,
+        "largestGroupMean": 6.3,
+        "largestGroupMax": 7,
+        "longestStreakMean": 17.825,
+        "multiGroupPerGame": 0.125,
+        "avgOccupancy": 0.3460449837053166,
+        "avgLegalMoves": 94.34792756584656,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "planner",
+        "games": 40,
+        "moves": {
+          "mean": 120.875,
+          "p10": 96,
+          "p50": 124,
+          "p90": 145
+        },
+        "score": {
+          "mean": 11341.525,
+          "p10": 8450,
+          "p50": 10916,
+          "p90": 14605
+        },
+        "groupsPerMove": 0.4732161323681489,
+        "largestGroupMean": 6.425,
+        "largestGroupMax": 7,
+        "longestStreakMean": 25.625,
+        "multiGroupPerGame": 0.75,
+        "avgOccupancy": 0.33532583256691195,
+        "avgLegalMoves": 105.33463625396398,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

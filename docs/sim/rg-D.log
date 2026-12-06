@@ -1,0 +1,4 @@
+D: 30% bundles, leaves (default)     random   moves μ    31 [p10     20 p50     32 p90     40] score μ   911 p50    725 | grp/mv  0.234 maxGrp μ   6.5 (9) streak μ   4.0 multi/g    0.1 occ     46% legal     70 capped      0% early      0%  (1s)
+D: 30% bundles, leaves (default)     greedy   moves μ   208 [p10     74 p50    179 p90    478] score μ 20472 p50  17490 | grp/mv  0.483 maxGrp μ   6.9 (8) streak μ  30.0 multi/g    0.4 occ     37% legal     85 capped      3% early      0%  (8s)
+
+wrote docs/sim/rg-D.json

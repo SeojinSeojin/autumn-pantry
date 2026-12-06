@@ -1,0 +1,4 @@
+I: 30% bundles, untelegraphed leaves random   moves μ    28 [p10     19 p50     27 p90     40] score μ   692 p50    539 | grp/mv  0.207 maxGrp μ   6.1 (9) streak μ   2.9 multi/g    0.0 occ     45% legal     73 capped      0% early      0%  (1s)
+I: 30% bundles, untelegraphed leaves greedy   moves μ   147 [p10     73 p50    139 p90    247] score μ 14220 p50  14023 | grp/mv  0.477 maxGrp μ   6.6 (8) streak μ  26.6 multi/g    0.5 occ     36% legal     87 capped      0% early      0%  (6s)
+
+wrote docs/sim/rg-I.json

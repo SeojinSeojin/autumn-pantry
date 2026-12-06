@@ -1,0 +1,4 @@
+G: 30% bundles, gentle leaves        random   moves μ    32 [p10     20 p50     32 p90     50] score μ   913 p50    787 | grp/mv  0.236 maxGrp μ   6.2 (9) streak μ   3.9 multi/g    0.1 occ     47% legal     67 capped      0% early      0%  (1s)
+G: 30% bundles, gentle leaves        greedy   moves μ   404 [p10    119 p50    427 p90    600] score μ 40626 p50  42396 | grp/mv  0.495 maxGrp μ   7.2 (10) streak μ  34.8 multi/g    1.2 occ     35% legal     87 capped     37% early      0%  (13s)
+
+wrote docs/sim/rg-G.json

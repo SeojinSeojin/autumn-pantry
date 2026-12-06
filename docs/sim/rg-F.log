@@ -1,0 +1,4 @@
+F: 30% bundles, faster leaves        random   moves μ    31 [p10     22 p50     29 p90     45] score μ   958 p50    843 | grp/mv  0.244 maxGrp μ   6.2 (9) streak μ   4.2 multi/g    0.1 occ     48% legal     67 capped      0% early      0%  (1s)
+F: 30% bundles, faster leaves        greedy   moves μ   178 [p10     65 p50    127 p90    359] score μ 17135 p50  12424 | grp/mv  0.480 maxGrp μ   6.7 (8) streak μ  27.0 multi/g    0.4 occ     38% legal     82 capped      0% early      0%  (7s)
+
+wrote docs/sim/rg-F.json

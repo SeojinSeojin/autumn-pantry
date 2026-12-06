@@ -1,0 +1,4 @@
+B: single-food pieces, leaves        random   moves μ    35 [p10     24 p50     30 p90     56] score μ  1282 p50    715 | grp/mv  0.244 maxGrp μ   7.3 (9) streak μ   4.1 multi/g    0.0 occ     47% legal     61 capped      0% early      0%  (1s)
+B: single-food pieces, leaves        greedy   moves μ   525 [p10    215 p50    600 p90    600] score μ 56667 p50  64920 | grp/mv  0.471 maxGrp μ   6.6 (8) streak μ  33.1 multi/g    0.0 occ     30% legal     85 capped     73% early      0%  (13s)
+
+wrote docs/sim/rg-B.json

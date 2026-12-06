@@ -1,0 +1,4 @@
+K: 40% bundles, faster leaves        greedy   moves μ   114 [p10     51 p50    100 p90    200] score μ  9953 p50   7687 | grp/mv  0.463 maxGrp μ   6.3 (8) streak μ  20.3 multi/g    0.4 occ     39% legal     87 capped      0% early      0%  (3s)
+K: 40% bundles, faster leaves        planner  moves μ   600 [p10    600 p50    600 p90    600] score μ 61193 p50  61497 | grp/mv  0.506 maxGrp μ   7.2 (8) streak μ  47.6 multi/g    5.0 occ     27% legal    115 capped    100% early      0%  (315s)
+
+wrote docs/sim/gp-K.json

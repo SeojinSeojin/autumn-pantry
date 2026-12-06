@@ -1,0 +1,83 @@
+{
+  "games": 20,
+  "maxMoves": 600,
+  "results": {
+    "N: bundles 25%->60% (+1.5%/rd), leaves grow/4 max 8": [
+      {
+        "strategy": "random",
+        "games": 20,
+        "moves": {
+          "mean": 28.05,
+          "p10": 18,
+          "p50": 28,
+          "p90": 38
+        },
+        "score": {
+          "mean": 695.25,
+          "p10": 106,
+          "p50": 660,
+          "p90": 1288
+        },
+        "groupsPerMove": 0.22103386809269163,
+        "largestGroupMean": 5.95,
+        "largestGroupMax": 8,
+        "longestStreakMean": 3.4,
+        "multiGroupPerGame": 0.1,
+        "avgOccupancy": 0.4450569782843165,
+        "avgLegalMoves": 74.35889836749108,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "greedy",
+        "games": 20,
+        "moves": {
+          "mean": 68.2,
+          "p10": 55,
+          "p50": 70,
+          "p90": 87
+        },
+        "score": {
+          "mean": 5166.55,
+          "p10": 2776,
+          "p50": 5425,
+          "p90": 7091
+        },
+        "groupsPerMove": 0.4310850439882698,
+        "largestGroupMean": 6.45,
+        "largestGroupMax": 9,
+        "longestStreakMean": 16.15,
+        "multiGroupPerGame": 0.15,
+        "avgOccupancy": 0.3396736745758416,
+        "avgLegalMoves": 97.92650653784725,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "planner",
+        "games": 20,
+        "moves": {
+          "mean": 108.3,
+          "p10": 96,
+          "p50": 106,
+          "p90": 135
+        },
+        "score": {
+          "mean": 9609.85,
+          "p10": 7544,
+          "p50": 9923,
+          "p90": 12172
+        },
+        "groupsPerMove": 0.46999076638965837,
+        "largestGroupMean": 6.5,
+        "largestGroupMax": 8,
+        "longestStreakMean": 21.05,
+        "multiGroupPerGame": 0.7,
+        "avgOccupancy": 0.3400210621429986,
+        "avgLegalMoves": 107.69410745926163,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

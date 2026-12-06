@@ -1,0 +1,5 @@
+Q: bundles 25%->50% (+1%/rd), leaves grow/4 max 8, streak window 3 random   moves μ    30 [p10     22 p50     31 p90     42] score μ   875 p50    767 | grp/mv  0.230 maxGrp μ   6.5 (9) streak μ   3.7 multi/g    0.1 occ     46% legal     68 capped      0% early      0%  (0s)
+Q: bundles 25%->50% (+1%/rd), leaves grow/4 max 8, streak window 3 greedy   moves μ    76 [p10     59 p50     75 p90     93] score μ  6360 p50   6529 | grp/mv  0.447 maxGrp μ   6.3 (7) streak μ  17.8 multi/g    0.1 occ     35% legal     94 capped      0% early      0%  (2s)
+Q: bundles 25%->50% (+1%/rd), leaves grow/4 max 8, streak window 3 planner  moves μ   121 [p10     96 p50    124 p90    145] score μ 11342 p50  10916 | grp/mv  0.473 maxGrp μ   6.4 (7) streak μ  25.6 multi/g    0.8 occ     34% legal    105 capped      0% early      0%  (65s)
+
+wrote docs/sim/all-Q.json

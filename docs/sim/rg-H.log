@@ -1,0 +1,4 @@
+H: 30% bundles, 6x6                  random   moves μ    22 [p10     14 p50     22 p90     31] score μ   586 p50    438 | grp/mv  0.220 maxGrp μ   6.1 (9) streak μ   2.9 multi/g    0.1 occ     47% legal     51 capped      0% early     17%  (0s)
+H: 30% bundles, 6x6                  greedy   moves μ    99 [p10     56 p50    100 p90    176] score μ  9201 p50   7945 | grp/mv  0.468 maxGrp μ   6.4 (7) streak μ  22.5 multi/g    0.4 occ     35% legal     62 capped      0% early      0%  (3s)
+
+wrote docs/sim/rg-H.json

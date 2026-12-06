@@ -1,0 +1,58 @@
+{
+  "games": 30,
+  "maxMoves": 600,
+  "results": {
+    "E: 45% bundles, leaves": [
+      {
+        "strategy": "greedy",
+        "games": 30,
+        "moves": {
+          "mean": 100.86666666666666,
+          "p10": 52,
+          "p50": 92,
+          "p90": 167
+        },
+        "score": {
+          "mean": 8622.433333333332,
+          "p10": 3505,
+          "p50": 7975,
+          "p90": 17002
+        },
+        "groupsPerMove": 0.4593522802379379,
+        "largestGroupMean": 6.4,
+        "largestGroupMax": 8,
+        "longestStreakMean": 21.566666666666666,
+        "multiGroupPerGame": 0.4,
+        "avgOccupancy": 0.389657317611582,
+        "avgLegalMoves": 87.7603910392229,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      },
+      {
+        "strategy": "planner",
+        "games": 30,
+        "moves": {
+          "mean": 600,
+          "p10": 600,
+          "p50": 600,
+          "p90": 600
+        },
+        "score": {
+          "mean": 61131.53333333333,
+          "p10": 57574,
+          "p50": 60733,
+          "p90": 65276
+        },
+        "groupsPerMove": 0.5085,
+        "largestGroupMean": 7.266666666666667,
+        "largestGroupMax": 9,
+        "longestStreakMean": 44.63333333333333,
+        "multiGroupPerGame": 5.466666666666667,
+        "avgOccupancy": 0.27695804988662154,
+        "avgLegalMoves": 114.63894444444445,
+        "cappedRate": 1,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+M: 30% bundles, leaves grow/4 max 8  random   moves μ    30 [p10     23 p50     29 p90     38] score μ   799 p50    803 | grp/mv  0.232 maxGrp μ   6.3 (8) streak μ   3.6 multi/g    0.1 occ     47% legal     70 capped      0% early      0%  (0s)
+M: 30% bundles, leaves grow/4 max 8  greedy   moves μ    89 [p10     74 p50     89 p90    103] score μ  8001 p50   8299 | grp/mv  0.471 maxGrp μ   6.2 (8) streak μ  20.5 multi/g    0.3 occ     35% legal     91 capped      0% early      0%  (1s)
+M: 30% bundles, leaves grow/4 max 8  planner  moves μ   140 [p10    106 p50    128 p90    208] score μ 13835 p50  11811 | grp/mv  0.478 maxGrp μ   6.5 (9) streak μ  26.3 multi/g    0.9 occ     34% legal    101 capped      0% early      0%  (40s)
+
+wrote docs/sim/all-M.json

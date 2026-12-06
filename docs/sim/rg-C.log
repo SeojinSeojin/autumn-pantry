@@ -1,0 +1,4 @@
+C: 30% bundles, no leaves            random   moves μ    35 [p10     23 p50     31 p90     71] score μ   957 p50    625 | grp/mv  0.233 maxGrp μ   6.5 (9) streak μ   3.5 multi/g    0.1 occ     46% legal     69 capped      0% early      0%  (1s)
+C: 30% bundles, no leaves            greedy   moves μ   600 [p10    600 p50    600 p90    600] score μ 54484 p50  54443 | grp/mv  0.500 maxGrp μ   7.4 (9) streak μ  42.0 multi/g    2.2 occ     19% legal    127 capped    100% early      0%  (19s)
+
+wrote docs/sim/rg-C.json

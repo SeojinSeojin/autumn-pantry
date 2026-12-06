@@ -1,0 +1,4 @@
+E: 45% bundles, leaves               greedy   moves μ   101 [p10     52 p50     92 p90    167] score μ  8622 p50   7975 | grp/mv  0.459 maxGrp μ   6.4 (8) streak μ  21.6 multi/g    0.4 occ     39% legal     88 capped      0% early      0%  (2s)
+E: 45% bundles, leaves               planner  moves μ   600 [p10    600 p50    600 p90    600] score μ 61132 p50  60733 | grp/mv  0.508 maxGrp μ   7.3 (9) streak μ  44.6 multi/g    5.5 occ     28% legal    115 capped    100% early      0%  (317s)
+
+wrote docs/sim/gp-E.json

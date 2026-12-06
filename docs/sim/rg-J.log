@@ -1,0 +1,4 @@
+J: 20% bundles, leaves               random   moves μ    33 [p10     20 p50     32 p90     46] score μ  1007 p50    849 | grp/mv  0.237 maxGrp μ   6.7 (9) streak μ   3.6 multi/g    0.0 occ     47% legal     67 capped      0% early      3%  (1s)
+J: 20% bundles, leaves               greedy   moves μ   363 [p10    173 p50    351 p90    600] score μ 37152 p50  35107 | grp/mv  0.491 maxGrp μ   6.9 (9) streak μ  29.6 multi/g    0.6 occ     37% legal     80 capped     20% early      0%  (11s)
+
+wrote docs/sim/rg-J.json

@@ -1,0 +1,4 @@
+D: 30% bundles, leaves (default)     greedy   moves μ   208 [p10     74 p50    179 p90    478] score μ 20472 p50  17490 | grp/mv  0.483 maxGrp μ   6.9 (8) streak μ  30.0 multi/g    0.4 occ     37% legal     85 capped      3% early      0%  (4s)
+D: 30% bundles, leaves (default)     planner  moves μ   600 [p10    600 p50    600 p90    600] score μ 62237 p50  62175 | grp/mv  0.501 maxGrp μ   7.2 (8) streak μ  47.0 multi/g    4.0 occ     24% legal    116 capped    100% early      0%  (321s)
+
+wrote docs/sim/gp-D.json

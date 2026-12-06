@@ -1,0 +1,419 @@
+/**
+ * The squirrel companion.
+ *
+ * The chosen model (Grab3D "Cute Squirrel", CC0) is a static sculpt, so a
+ * skeleton is built at runtime: bones are placed from the mesh's measured
+ * anatomy and skin weights are computed with smooth falloffs (hips, chest,
+ * head and a four-bone tail chain). Eyes are separate meshes attached to the
+ * head bone so they can blink. All motion is procedural and layered:
+ * breathing, tail sway, look-at, hops with squash & stretch, and one-shot
+ * actions (eat, celebrate, poke, stretch, yawn, sleep).
+ */
+import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const damp = (a: number, b: number, lambda: number, dt: number) => THREE.MathUtils.damp(a, b, lambda, dt);
+
+// Bind-pose joint positions in model space (metres of the source model).
+const J = {
+  hips: new THREE.Vector3(0, 0.045, -0.01),
+  chest: new THREE.Vector3(0, 0.085, 0.0),
+  head: new THREE.Vector3(0, 0.118, 0.0),
+  tail: [
+    new THREE.Vector3(0, 0.045, -0.078),
+    new THREE.Vector3(0, 0.11, -0.115),
+    new THREE.Vector3(0, 0.18, -0.122),
+    new THREE.Vector3(0, 0.243, -0.106),
+  ],
+};
+const TAIL_Y = [0.045, 0.11, 0.18, 0.243];
+/** Where held food sits, in chest-bone space (model units). */
+const PAW_LOCAL = new THREE.Vector3(0, -0.005, 0.085);
+
+export type SquirrelAction = 'poke' | 'happy' | 'celebrate' | 'eat' | 'stretch' | 'yawn' | 'groom' | 'lookAround';
+
+interface Hop { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; height: number }
+
+export class Squirrel {
+  readonly root = new THREE.Group();
+  private model = new THREE.Group();
+  private bones: Record<'root' | 'hips' | 'chest' | 'head', THREE.Bone>;
+  private tail: THREE.Bone[] = [];
+  private eyes = new THREE.Group();
+  private mesh!: THREE.SkinnedMesh;
+  readonly scale: number;
+  // behaviour state
+  private home = new THREE.Vector3();
+  private homeYaw = 0;
+  private yaw = 0;
+  private targetYaw = 0;
+  private lookTarget: THREE.Vector3 | null = null;
+  private lookYaw = 0; private lookPitch = 0; private headTilt = 0;
+  private hops: Hop[] = [];
+  private hopCb: (() => void) | null = null;
+  private action: { kind: SquirrelAction; t: number; dur: number } | null = null;
+  private blinkT = 2; private blinkPhase = 0;
+  private idleT = 5;
+  private sleeping = false; private sleepAmt = 0;
+  private squash = 0; private squashV = 0;
+  private carried: { update: (p: THREE.Vector3) => void } | null = null;
+  private zzz: THREE.Sprite;
+  private zzzT = 0;
+  reducedMotion = false;
+  private time = 0;
+  private busyT = 0;
+
+  constructor(gltf: GLTF, heightWorld = 1.85) {
+    const src = gltf.scene;
+    src.updateMatrixWorld(true);
+    let body: THREE.Mesh | null = null;
+    const eyeMeshes: THREE.Mesh[] = [];
+    src.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (/body/i.test(m.name) || /body/i.test((m.material as THREE.Material).name)) body = body ?? m;
+      else eyeMeshes.push(m);
+    });
+    if (!body) throw new Error('Squirrel body mesh not found');
+    const bodyMesh = body as THREE.Mesh;
+
+    // --- skeleton -----------------------------------------------------------
+    const mk = (name: string, worldPos: THREE.Vector3, parentWorld: THREE.Vector3) => {
+      const b = new THREE.Bone();
+      b.name = name;
+      b.position.copy(worldPos).sub(parentWorld);
+      return b;
+    };
+    const origin = new THREE.Vector3();
+    const rootB = mk('root', origin, origin);
+    const hips = mk('hips', J.hips, origin);
+    const chest = mk('chest', J.chest, J.hips);
+    const head = mk('head', J.head, J.chest);
+    rootB.add(hips); hips.add(chest); chest.add(head);
+    let parent: THREE.Bone = hips, parentPos = J.hips;
+    J.tail.forEach((p, i) => {
+      const b = mk(`tail${i}`, p, parentPos);
+      parent.add(b);
+      this.tail.push(b);
+      parent = b; parentPos = p;
+    });
+    this.bones = { root: rootB, hips, chest, head };
+    const boneList = [rootB, hips, chest, head, ...this.tail];
+
+    // --- skin weights ---------------------------------------------------------
+    const geo = bodyMesh.geometry.clone();
+    geo.applyMatrix4(bodyMesh.matrixWorld);
+    const pos = geo.attributes.position;
+    const skinIndex = new Uint16Array(pos.count * 4);
+    const skinWeight = new Float32Array(pos.count * 4);
+    const w = new Float32Array(boneList.length);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      void x;
+      w.fill(0);
+      const tailW = smooth(-0.05, -0.074, z) * smooth(0.018, 0.05, y);
+      const headW = smooth(0.098, 0.13, y) * (1 - tailW);
+      const chestW = smooth(0.05, 0.085, y) * (1 - headW) * (1 - tailW);
+      const hipsW = Math.max(0, 1 - tailW - headW - chestW);
+      w[1] = hipsW; w[2] = chestW; w[3] = headW;
+      if (tailW > 0) {
+        // distribute along the tail chain by height
+        const f = THREE.MathUtils.clamp((y - TAIL_Y[0]) / (TAIL_Y[3] - TAIL_Y[0]), 0, 1) * 3;
+        const k = Math.min(2, Math.floor(f));
+        const frac = f - k;
+        w[4 + k] += tailW * (1 - frac);
+        w[4 + k + 1] += tailW * frac;
+      }
+      // top 4
+      const idx = Array.from(w.keys()).sort((a, b) => w[b] - w[a]).slice(0, 4);
+      let sum = 0;
+      for (const j of idx) sum += w[j];
+      idx.forEach((j, k) => {
+        skinIndex[i * 4 + k] = j;
+        skinWeight[i * 4 + k] = sum > 0 ? w[j] / sum : (k === 0 ? 1 : 0);
+      });
+    }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
+
+    const mat = (bodyMesh.material as THREE.MeshStandardMaterial).clone();
+    mat.roughness = Math.max(0.75, mat.roughness ?? 0.8);
+    mat.metalness = 0;
+    const skinned = new THREE.SkinnedMesh(geo, mat);
+    skinned.add(rootB);
+    skinned.updateMatrixWorld(true);
+    skinned.bind(new THREE.Skeleton(boneList));
+    skinned.castShadow = true;
+    skinned.receiveShadow = true;
+    skinned.frustumCulled = false;
+    this.mesh = skinned;
+    this.model.add(skinned);
+
+    // --- eyes on the head bone ------------------------------------------------
+    const eyeBox = new THREE.Box3();
+    eyeMeshes.forEach((m) => eyeBox.expandByObject(m));
+    const eyeCenter = eyeBox.getCenter(new THREE.Vector3());
+    for (const m of eyeMeshes) {
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      g.translate(-eyeCenter.x, -eyeCenter.y, -eyeCenter.z);
+      const em = new THREE.Mesh(g, m.material);
+      this.eyes.add(em);
+    }
+    this.eyes.position.copy(eyeCenter).sub(J.head);
+    head.add(this.eyes);
+
+    this.scale = heightWorld / 0.274;
+    this.model.scale.setScalar(this.scale);
+    this.root.add(this.model);
+
+    // soft contact shadow
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const grd = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grd.addColorStop(0, 'rgba(40,22,10,0.55)'); grd.addColorStop(1, 'rgba(40,22,10,0)');
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, 64, 64);
+    const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace;
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false }));
+    shadow.position.set(0, 0.01, -0.15);
+    shadow.name = 'squirrel-shadow';
+    this.root.add(shadow);
+
+    // "Zzz" sprite for sleeping
+    const zc = document.createElement('canvas');
+    zc.width = 128; zc.height = 128;
+    const zx = zc.getContext('2d')!;
+    zx.font = '700 64px Fredoka, sans-serif';
+    zx.fillStyle = '#fff6e4'; zx.strokeStyle = 'rgba(74,48,34,0.6)'; zx.lineWidth = 8;
+    zx.textAlign = 'center'; zx.textBaseline = 'middle';
+    zx.strokeText('z', 64, 64); zx.fillText('z', 64, 64);
+    const zt = new THREE.CanvasTexture(zc); zt.colorSpace = THREE.SRGBColorSpace;
+    this.zzz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zt, transparent: true, depthWrite: false }));
+    this.zzz.scale.setScalar(0.5);
+    this.zzz.visible = false;
+    this.root.add(this.zzz);
+  }
+
+  /** Bounding sphere (world) used for click picking. */
+  hitTest(ray: THREE.Ray): boolean {
+    const c = this.root.position.clone().add(new THREE.Vector3(0, 0.85, 0));
+    return ray.distanceSqToPoint(c) < 0.85 * 0.85;
+  }
+
+  setHome(pos: THREE.Vector3, yaw: number, snap = false): void {
+    this.home.copy(pos);
+    this.homeYaw = yaw;
+    if (snap || (!this.hops.length && !this.carried)) {
+      this.hops.length = 0;
+      this.root.position.copy(pos);
+      this.yaw = this.targetYaw = yaw;
+    }
+  }
+
+  get isBusy(): boolean { return this.hops.length > 0 || this.busyT > 0; }
+  get isSleeping(): boolean { return this.sleeping; }
+
+  lookAt(p: THREE.Vector3 | null): void {
+    if (p) (this.lookTarget ??= new THREE.Vector3()).copy(p);
+    else this.lookTarget = null;
+  }
+
+  /** Queue hops to a destination (in ~0.6 unit hops). */
+  hopTo(dest: THREE.Vector3, onArrive?: () => void): void {
+    const start = this.hops.length ? this.hops[this.hops.length - 1].to.clone() : this.root.position.clone();
+    const d = start.distanceTo(dest);
+    const n = Math.max(1, Math.round(d / 0.75));
+    for (let i = 0; i < n; i++) {
+      const a = start.clone().lerp(dest, i / n), b = start.clone().lerp(dest, (i + 1) / n);
+      this.hops.push({ from: a, to: b, t: 0, dur: this.reducedMotion ? 0.3 : 0.28, height: this.reducedMotion ? 0.08 : 0.32 });
+    }
+    this.hopCb = onArrive ?? null;
+  }
+
+  goHome(onArrive?: () => void): void { this.hopTo(this.home, () => { this.targetYaw = this.homeYaw; onArrive?.(); }); }
+
+  play(kind: SquirrelAction): void {
+    if (this.sleeping && kind !== 'stretch') return;
+    const dur: Record<SquirrelAction, number> = {
+      poke: 0.7, happy: 0.9, celebrate: 1.6, eat: 2.2, stretch: 1.8, yawn: 2.0, groom: 1.8, lookAround: 2.6,
+    };
+    this.action = { kind, t: 0, dur: dur[kind] };
+    if (kind === 'poke' || kind === 'happy') this.kickSquash(kind === 'poke' ? -0.22 : 0.18);
+    this.idleT = 4 + Math.random() * 5;
+  }
+
+  sleep(): void { this.play('yawn'); this.sleeping = true; }
+  wake(): void { this.sleeping = false; this.play('stretch'); }
+
+  /** Attach something to the paws; the callback receives the paw world position each frame. */
+  carry(target: { update: (p: THREE.Vector3) => void } | null): void { this.carried = target; }
+
+  pawWorld(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.copy(PAW_LOCAL).applyMatrix4(this.bones.chest.matrixWorld);
+  }
+
+  headWorld(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(0, 0.03, 0.02).applyMatrix4(this.bones.head.matrixWorld);
+  }
+
+  faceTowards(p: THREE.Vector3): void {
+    const d = p.clone().sub(this.root.position);
+    this.targetYaw = Math.atan2(d.x, d.z);
+  }
+
+  private kickSquash(v: number): void { this.squashV += v * 14; }
+
+  update(dt: number): void {
+    this.time += dt;
+    const t = this.time;
+    const rm = this.reducedMotion ? 0.35 : 1;
+    this.busyT = Math.max(0, this.busyT - dt);
+
+    // --- locomotion -------------------------------------------------------------
+    let hopLift = 0;
+    if (this.hops.length) {
+      const h = this.hops[0];
+      h.t += dt / h.dur;
+      const k = Math.min(1, h.t);
+      this.root.position.lerpVectors(h.from, h.to, k);
+      hopLift = Math.sin(k * Math.PI) * h.height;
+      const d = h.to.clone().sub(h.from);
+      if (d.lengthSq() > 1e-6) this.targetYaw = Math.atan2(d.x, d.z);
+      if (h.t >= 1) {
+        this.hops.shift();
+        this.kickSquash(-0.12);
+        if (!this.hops.length) { const cb = this.hopCb; this.hopCb = null; cb?.(); }
+      }
+    }
+    // shortest-angle damping of yaw
+    let dy = this.targetYaw - this.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.yaw += dy * (1 - Math.exp(-8 * dt));
+    this.root.rotation.y = this.yaw;
+
+    // squash spring
+    this.squashV += (-this.squash * 160 - this.squashV * 14) * dt;
+    this.squash += this.squashV * dt;
+
+    // --- idle micro-behaviours ---------------------------------------------------
+    if (!this.sleeping && !this.action && !this.hops.length) {
+      this.idleT -= dt;
+      if (this.idleT <= 0) {
+        const r = Math.random();
+        this.play(r < 0.3 ? 'lookAround' : r < 0.55 ? 'eat' : r < 0.75 ? 'groom' : r < 0.9 ? 'stretch' : 'yawn');
+        this.idleT = 6 + Math.random() * 7;
+      }
+    }
+
+    // --- action curves -------------------------------------------------------------
+    let leanX = 0, headPitch = 0, headYawAdd = 0, headRoll = 0, bodyStretch = 0, spin = 0, extraLift = 0, eyesClosed = 0, tailFlick = 0;
+    if (this.action) {
+      const a = this.action;
+      a.t += dt;
+      const p = a.t / a.dur;
+      const env = Math.sin(Math.min(1, p) * Math.PI);
+      switch (a.kind) {
+        case 'poke':
+          headRoll = Math.sin(p * Math.PI) * 0.35; extraLift = Math.sin(Math.min(1, p * 1.6) * Math.PI) * 0.18 * rm; tailFlick = env;
+          break;
+        case 'happy':
+          extraLift = Math.abs(Math.sin(p * Math.PI * 2)) * 0.22 * rm * (1 - p); tailFlick = env; headRoll = Math.sin(p * 12) * 0.08 * env;
+          break;
+        case 'celebrate':
+          extraLift = Math.abs(Math.sin(p * Math.PI * 2)) * 0.38 * rm;
+          spin = this.reducedMotion ? 0 : smooth(0.15, 0.85, p) * Math.PI * 2;
+          tailFlick = 1.2 * env; eyesClosed = p > 0.3 && p < 0.7 ? 0.7 : 0;
+          break;
+        case 'eat':
+          leanX = 0.22 * env; headPitch = 0.38 * env + Math.sin(t * 22) * 0.05 * env;
+          break;
+        case 'groom':
+          headYawAdd = -1.2 * env; headPitch = 0.25 * env; headRoll = Math.sin(t * 9) * 0.1 * env; tailFlick = 0.4 * env;
+          break;
+        case 'lookAround':
+          headYawAdd = Math.sin(p * Math.PI * 2) * 0.9 * env; headPitch = -0.12 * env; headRoll = Math.sin(p * Math.PI * 2) * 0.12;
+          break;
+        case 'stretch':
+          bodyStretch = 0.14 * env; headPitch = -0.45 * env; eyesClosed = env > 0.6 ? 0.8 : 0;
+          break;
+        case 'yawn':
+          headPitch = -0.5 * env; eyesClosed = env; bodyStretch = 0.05 * env;
+          break;
+      }
+      if (a.t >= a.dur) this.action = null;
+    }
+
+    // --- sleeping ----------------------------------------------------------------
+    this.sleepAmt = damp(this.sleepAmt, this.sleeping && (!this.action || this.action.kind !== 'yawn') ? 1 : 0, 2.2, dt);
+    leanX += this.sleepAmt * 0.32;
+    headPitch += this.sleepAmt * 0.55;
+    headRoll += this.sleepAmt * 0.25;
+    eyesClosed = Math.max(eyesClosed, this.sleepAmt);
+
+    // --- look-at -----------------------------------------------------------------
+    let ly = 0, lp = 0;
+    if (this.lookTarget && !this.sleeping) {
+      const local = this.root.worldToLocal(this.lookTarget.clone());
+      const hp = new THREE.Vector3(0, 1.0, 0.05);
+      const d = local.sub(hp);
+      ly = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -1.1, 1.1);
+      lp = THREE.MathUtils.clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)) * 0.8, -0.4, 0.55);
+      // turn the whole body when the target is far to the side
+      if (Math.abs(ly) > 0.9 && !this.hops.length) this.targetYaw = this.yaw + ly * 0.5;
+    } else if (!this.hops.length && !this.carried) {
+      this.targetYaw = damp(this.targetYaw, this.homeYaw, 1.5, dt);
+    }
+    this.lookYaw = damp(this.lookYaw, ly + headYawAdd, 7, dt);
+    this.lookPitch = damp(this.lookPitch, lp + headPitch, 7, dt);
+    this.headTilt = damp(this.headTilt, headRoll + (this.lookTarget ? Math.sin(t * 0.7) * 0.06 : 0), 6, dt);
+
+    // --- blink ---------------------------------------------------------------------
+    this.blinkT -= dt;
+    if (this.blinkT <= 0) { this.blinkPhase = 0.14; this.blinkT = 2.2 + Math.random() * 4.5; }
+    let blink = 0;
+    if (this.blinkPhase > 0) { this.blinkPhase -= dt; blink = Math.sin((this.blinkPhase / 0.14) * Math.PI); }
+    const closed = Math.max(blink, eyesClosed);
+    this.eyes.scale.set(1, THREE.MathUtils.lerp(1, 0.12, closed), 1);
+
+    // --- apply pose ------------------------------------------------------------------
+    const breath = Math.sin(t * (this.sleeping ? 1.4 : 2.1)) * (this.sleeping ? 0.025 : 0.014);
+    const { hips, chest, head } = this.bones;
+    const sq = THREE.MathUtils.clamp(this.squash, -0.3, 0.3);
+    this.model.scale.set(this.scale * (1 - sq * 0.5), this.scale * (1 + sq + bodyStretch), this.scale * (1 - sq * 0.5));
+    this.model.position.y = hopLift + extraLift;
+    this.model.rotation.y = spin;
+    hips.rotation.x = leanX * 0.4;
+    chest.rotation.x = leanX * 0.6;
+    chest.scale.setScalar(1 + breath);
+    head.rotation.set(this.lookPitch, this.lookYaw, this.headTilt, 'YXZ');
+    // tail: lagged sway + curl, livelier when happy
+    const sway = (0.12 + tailFlick * 0.25) * (this.sleeping ? 0.3 : 1) * rm;
+    const sp = 1.6 + tailFlick * 5;
+    this.tail.forEach((b, i) => {
+      b.rotation.z = Math.sin(t * sp - i * 0.7) * sway * (0.4 + i * 0.25);
+      b.rotation.x = -0.04 * i + Math.sin(t * sp * 0.6 - i * 0.6) * 0.05 * rm - this.sleepAmt * 0.12 * (i === 0 ? 1 : 0.4);
+    });
+
+    this.root.updateMatrixWorld(true);
+    if (this.carried) this.carried.update(this.pawWorld());
+
+    // Zzz
+    this.zzz.visible = this.sleepAmt > 0.6;
+    if (this.zzz.visible) {
+      this.zzzT = (this.zzzT + dt * 0.45) % 1;
+      this.zzz.position.set(0.35 + this.zzzT * 0.4, 1.7 + this.zzzT * 0.9, 0.3);
+      (this.zzz.material as THREE.SpriteMaterial).opacity = Math.sin(this.zzzT * Math.PI);
+      this.zzz.scale.setScalar(0.3 + this.zzzT * 0.35);
+    }
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}

@@ -1,0 +1,4 @@
+E: 45% bundles, leaves               random   moves μ    26 [p10     20 p50     23 p90     35] score μ   491 p50    410 | grp/mv  0.189 maxGrp μ   5.7 (8) streak μ   2.7 multi/g    0.1 occ     46% legal     79 capped      0% early      0%  (1s)
+E: 45% bundles, leaves               greedy   moves μ   101 [p10     52 p50     92 p90    167] score μ  8622 p50   7975 | grp/mv  0.459 maxGrp μ   6.4 (8) streak μ  21.6 multi/g    0.4 occ     39% legal     88 capped      0% early      0%  (5s)
+
+wrote docs/sim/rg-E.json

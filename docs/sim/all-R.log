@@ -1,0 +1,5 @@
+R: Q + streak window 2               random   moves μ    30 [p10     22 p50     31 p90     42] score μ   745 p50    660 | grp/mv  0.230 maxGrp μ   6.5 (9) streak μ   2.7 multi/g    0.1 occ     46% legal     68 capped      0% early      0%  (0s)
+R: Q + streak window 2               greedy   moves μ    76 [p10     59 p50     75 p90     93] score μ  4162 p50   4037 | grp/mv  0.447 maxGrp μ   6.3 (7) streak μ   7.3 multi/g    0.1 occ     35% legal     94 capped      0% early      0%  (2s)
+R: Q + streak window 2               planner  moves μ   121 [p10     96 p50    124 p90    145] score μ  7382 p50   7364 | grp/mv  0.473 maxGrp μ   6.4 (7) streak μ   8.4 multi/g    0.8 occ     34% legal    105 capped      0% early      0%  (65s)
+
+wrote docs/sim/all-R.json

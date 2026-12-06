@@ -1,0 +1,4 @@
+L: 35% bundles, leaves every round, grow/4, max 3 greedy   moves μ   329 [p10     79 p50    337 p90    600] score μ 32665 p50  33129 | grp/mv  0.491 maxGrp μ   7.1 (8) streak μ  31.4 multi/g    0.9 occ     37% legal     86 capped     13% early      0%  (7s)
+L: 35% bundles, leaves every round, grow/4, max 3 planner  moves μ   600 [p10    600 p50    600 p90    600] score μ 59445 p50  59536 | grp/mv  0.503 maxGrp μ   7.3 (8) streak μ  41.2 multi/g    4.5 occ     21% legal    131 capped    100% early      0%  (351s)
+
+wrote docs/sim/gp-L.json

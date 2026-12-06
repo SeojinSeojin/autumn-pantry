@@ -788,7 +788,7 @@ export class GameView {
         it.stretch = 1 + 0.12 * e;
       }, () => {
         if (g !== this.gen) return;
-        this.landImpact(it, to, cells.length);
+        this.landImpact(it);
         if (last) this.onPieceLanded(cells, collectedCells, g);
       });
     });
@@ -805,11 +805,10 @@ export class GameView {
     this.emitTrayScreen();
   }
 
-  /** Per-item landing: squash-and-bounce and a warm dust puff (no white flashes). */
-  private landImpact(it: FoodItem, at: THREE.Vector3, pieceSize: number): void {
+  /** Per-item landing: squash-and-bounce only (no puffs, rings or flashes). */
+  private landImpact(it: FoodItem): void {
     const rm = this.reducedMotion;
     const amp = rm ? 0.5 : 1;
-    this.effects.puff(at, '#e6c99a', rm ? 3 : 6, 0.85 + pieceSize * 0.06);
     // items about to be collected only get a quick squash before their pop
     const flying = this.transient.has(it);
     this.tween(flying ? 0.14 : 0.42, 0, (k) => {
@@ -903,8 +902,6 @@ export class GameView {
       const happy = linked.has(idx) && collected.size === 0;
       const h = happy ? 0.16 : 0.05 / d;
       const delay = happy ? 0.04 : d * 0.035;
-      const at = this.board.cellCenter(idx % W, Math.floor(idx / W));
-      if (happy) this.tween(0.01, delay, () => {}, () => { if (g === this.gen) this.effects.burst(at, FOOD_COLORS[it.type], 3, 0.35); });
       const tilt = happy ? 0 : (Math.random() - 0.5) * 0.12;
       this.tween(happy ? 0.34 : 0.24, delay, (k) => {
         if (g !== this.gen || this.cellItems[idx] !== it || this.transient.has(it)) return;

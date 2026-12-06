@@ -229,9 +229,14 @@ export function createBoard(width: number, height: number): BoardModel {
   const leafGeo = buildLeafGeometry(0.62);
   const markerMat = new THREE.MeshStandardMaterial({ color: '#e08a3c', transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 0.9 });
   const markerShadowMat = new THREE.MeshBasicMaterial({ map: makeBlobTexture('rgba(120,50,20,0.45)'), transparent: true, depthWrite: false });
-  const markers: { leaf: THREE.Mesh; shadow: THREE.Mesh; cell: readonly [number, number] }[] = [];
-  const markerPool: { leaf: THREE.Mesh; shadow: THREE.Mesh }[] = [];
+  // Instanced: two draw calls total, however many leaves are announced.
+  const markers: { cell: readonly [number, number] }[] = [];
   const shadowGeo = new THREE.PlaneGeometry(0.75, 0.75).rotateX(-Math.PI / 2);
+  const markerLeaves = new THREE.InstancedMesh(leafGeo, markerMat, width * height);
+  const markerShadows = new THREE.InstancedMesh(shadowGeo, markerShadowMat, width * height);
+  markerShadows.renderOrder = 1;
+  for (const im of [markerLeaves, markerShadows]) { im.count = 0; im.frustumCulled = false; group.add(im); }
+  const dummy = new THREE.Object3D();
 
   const v = new THREE.Vector3();
   const model: BoardModel = {
@@ -256,34 +261,33 @@ export function createBoard(width: number, height: number): BoardModel {
     },
     clearHighlights() { highlights.forEach((h) => (h.visible = false)); },
     setLeafMarkers(cells) {
-      for (const m of markers) { m.leaf.visible = false; m.shadow.visible = false; markerPool.push(m); }
       markers.length = 0;
-      for (const cell of cells) {
-        const m = markerPool.pop() ?? (() => {
-          const leaf = new THREE.Mesh(leafGeo, markerMat);
-          const sh = new THREE.Mesh(shadowGeo, markerShadowMat);
-          sh.renderOrder = 1;
-          group.add(leaf, sh);
-          return { leaf, shadow: sh };
-        })();
-        m.leaf.visible = true; m.shadow.visible = true;
-        model.cellCenter(cell[0], cell[1], m.shadow.position).setY(0.015);
-        markers.push({ ...m, cell });
-      }
+      for (const cell of cells) markers.push({ cell });
+      markerLeaves.count = markerShadows.count = markers.length;
     },
     leafMarkerPositions() {
       return markers.map((m) => model.cellCenter(m.cell[0], m.cell[1]));
     },
     update(_dt, t) {
+      if (!markers.length) return;
       markers.forEach((m, i) => {
         const ph = t * 1.3 + i * 1.7;
-        model.cellCenter(m.cell[0], m.cell[1], m.leaf.position);
-        m.leaf.position.y = 1.05 + Math.sin(ph) * 0.12;
-        m.leaf.position.x += Math.sin(ph * 0.7) * 0.08;
-        m.leaf.rotation.set(Math.sin(ph) * 0.35, ph * 0.4, Math.cos(ph * 0.8) * 0.3);
+        model.cellCenter(m.cell[0], m.cell[1], dummy.position);
+        dummy.position.y = 1.05 + Math.sin(ph) * 0.12;
+        dummy.position.x += Math.sin(ph * 0.7) * 0.08;
+        dummy.rotation.set(Math.sin(ph) * 0.35, ph * 0.4, Math.cos(ph * 0.8) * 0.3);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        markerLeaves.setMatrixAt(i, dummy.matrix);
         const s = 0.85 + Math.sin(ph) * 0.08;
-        m.shadow.scale.set(s, 1, s);
+        model.cellCenter(m.cell[0], m.cell[1], dummy.position).setY(0.015);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(s, 1, s);
+        dummy.updateMatrix();
+        markerShadows.setMatrixAt(i, dummy.matrix);
       });
+      markerLeaves.instanceMatrix.needsUpdate = true;
+      markerShadows.instanceMatrix.needsUpdate = true;
     },
   };
   return model;

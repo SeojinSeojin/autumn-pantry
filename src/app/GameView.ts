@@ -59,7 +59,8 @@ export class GameView {
   inputEnabled = true;
   reducedMotion = false;
   private cellItems: (FoodItem | null)[] = [];
-  private leafMeshes = new Map<number, THREE.Mesh>();
+  /** Fallen leaves on the tray (transform proxies; drawn by `leafInst`). */
+  private leafMeshes = new Map<number, THREE.Object3D>();
   private trayItems: FoodItem[][] = [[], [], []];
   private coasters: THREE.Mesh[] = [];
   private coasterGlow: THREE.Mesh[] = [];
@@ -78,7 +79,15 @@ export class GameView {
   private basketItems: FoodItem[] = [];
   private basketBounce = 0;
   private leafGeo = buildLeafGeometry(0.8);
-  private leafMats = ['#c9612f', '#d98a3a', '#b5472b', '#dca444'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
+  private leafColors = ['#c9612f', '#d98a3a', '#b5472b', '#dca444'].map((c) => new THREE.Color(c));
+  /**
+   * All leaves (fallen, swept, blown) render through one InstancedMesh: each leaf is a plain Object3D
+   * proxy under `leafRoot` that animations move around, and its matrix is copied every frame. This keeps
+   * the draw-call count constant however many leaves pile up late in a game.
+   */
+  private leafRoot = new THREE.Group();
+  private leafInst = new THREE.InstancedMesh(this.leafGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide }), 96);
+  private static readonly ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   private time = 0;
   /** True from the moment an item is thrown to the squirrel until it lands in the basket. */
   private carryActive = false;
@@ -98,6 +107,13 @@ export class GameView {
     private effects: Effects,
     private events: GameViewEvents,
   ) {
+    this.leafInst.castShadow = true;
+    this.leafInst.receiveShadow = true;
+    this.leafInst.frustumCulled = false;
+    this.leafInst.count = 0;
+    this.leafInst.setColorAt(0, this.leafColors[0]); // allocate instanceColor up front
+    this.leafRoot.name = 'leaf-proxies';
+    this.board.group.add(this.leafRoot, this.leafInst);
     // Tray coasters: tree-slice discs.
     const ringTex = this.makeRingTexture();
     const coasterGeo = new THREE.CylinderGeometry(1, 1.04, 0.16, 28);
@@ -183,7 +199,7 @@ export class GameView {
     this.game = game;
     for (const it of this.cellItems) if (it) this.food.remove(it);
     for (const slot of this.trayItems) for (const it of slot) this.food.remove(it);
-    for (const m of this.leafMeshes.values()) this.board.group.remove(m);
+    for (const m of this.leafMeshes.values()) this.leafRoot.remove(m);
     this.leafMeshes.clear();
     this.tweens.length = 0;
     this.trayItems = [[], [], []];
@@ -987,15 +1003,14 @@ export class GameView {
   private addLeaf(x: number, y: number, animate: boolean, delay = 0): void {
     const idx = y * this.game.board.width + x;
     const old = this.leafMeshes.get(idx);
-    if (old) this.board.group.remove(old);
-    const m = new THREE.Mesh(this.leafGeo, this.leafMats[(x * 7 + y * 3) % this.leafMats.length]);
-    m.receiveShadow = true;
-    m.castShadow = true;
+    if (old) this.leafRoot.remove(old);
+    const m = new THREE.Object3D();
+    m.userData.color = (x * 7 + y * 3) % this.leafColors.length;
     const final = this.board.cellCenter(x, y).setY(0.03);
     const yaw = Math.sin(x * 4.1 + y * 2.3) * Math.PI;
     m.position.copy(final);
     m.rotation.set(0, yaw, 0);
-    this.board.group.add(m);
+    this.leafRoot.add(m);
     this.leafMeshes.set(idx, m);
     if (!animate) return;
     m.visible = false;
@@ -1023,23 +1038,41 @@ export class GameView {
       m.position.set(from.x + dir.x * ease.inQuad(k), from.y + Math.sin(k * Math.PI) * 2.5 + k * 2, from.z + dir.z * ease.inQuad(k));
       m.rotation.x += 0.2; m.rotation.z += 0.15;
       m.scale.setScalar(1 - k * 0.6);
-    }, () => this.board.group.remove(m));
+    }, () => this.leafRoot.remove(m));
   }
 
   private blowMarker(x: number, y: number, delay: number): void {
     // a little leaf that was announced but blocked: drifts away
-    const m = new THREE.Mesh(this.leafGeo, this.leafMats[1]);
+    const m = new THREE.Object3D();
+    m.userData.color = 1;
     m.scale.setScalar(0.75);
     const from = this.board.cellCenter(x, y).setY(1.1);
     m.position.copy(from);
-    this.board.group.add(m);
+    this.leafRoot.add(m);
     this.tween(1.1, delay, (k) => {
       m.position.set(from.x + k * 7, from.y + k * 3 + Math.sin(k * 10) * 0.3, from.z - k * 3);
       m.rotation.set(k * 6, k * 4, k * 5);
-    }, () => this.board.group.remove(m));
+    }, () => this.leafRoot.remove(m));
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /** Copies leaf proxy transforms into the leaf InstancedMesh. */
+  private syncLeaves(): void {
+    const kids = this.leafRoot.children;
+    const inst = this.leafInst;
+    const n = Math.min(kids.length, inst.instanceMatrix.count);
+    for (let i = 0; i < n; i++) {
+      const o = kids[i];
+      if (o.visible) { o.updateMatrix(); inst.setMatrixAt(i, o.matrix); } else inst.setMatrixAt(i, GameView.ZERO);
+      inst.setColorAt(i, this.leafColors[(o.userData.color as number) ?? 0]);
+    }
+    if (inst.count !== n || n > 0) {
+      inst.count = n;
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    }
+  }
 
   private popIn(it: FoodItem, delay: number): void {
     const s0 = it.scale;
@@ -1130,6 +1163,7 @@ export class GameView {
         it.tiltZ = THREE.MathUtils.damp(it.tiltZ, 0, 8, dt);
       }
     }
+    this.syncLeaves();
     // basket squash
     this.basketBounce = Math.max(0, this.basketBounce - dt * 4);
     const bb = Math.sin(this.basketBounce * Math.PI) * 0.08;

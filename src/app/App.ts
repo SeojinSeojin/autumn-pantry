@@ -47,6 +47,7 @@ export class App {
   private gameOverTimer: number | null = null;
   private clock = new THREE.Timer();
   private frameTimes: number[] = [];
+  private lastQualityStep = 0;
   private autoQualityChecked = false;
   private paused = false;
   private lastInputAt = performance.now();
@@ -162,16 +163,28 @@ export class App {
   }
 
   /** Auto quality: if the first seconds run slowly, step quality down once. */
+  /**
+   * Auto quality: a first check after ~150 frames, then a rolling check for the rest of the session, so
+   * a device that copes at the start but struggles later (more leaves, winter snow, a warm laptop) still
+   * steps down instead of feeling laggy. Only ever steps down, at most once per ~8 s.
+   */
   private checkAutoQuality(dt: number): void {
-    if (this.autoQualityChecked || this.settings.quality !== 'auto' || document.hidden) return;
+    if (this.settings.quality !== 'auto' || document.hidden || this.stage.quality === 'low') { this.frameTimes.length = 0; return; }
+    if (dt > 0.25) return; // tab switches, debugger pauses
     this.frameTimes.push(dt);
-    if (this.frameTimes.length < 150) return;
-    this.autoQualityChecked = true;
+    const need = this.autoQualityChecked ? 240 : 150;
+    if (this.frameTimes.length < need) return;
     const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    this.frameTimes.length = 0;
     const median = sorted[Math.floor(sorted.length / 2)];
-    if (median > 1 / 35 && this.stage.quality !== 'low') {
+    const limit = this.autoQualityChecked ? 1 / 40 : 1 / 35;
+    const now = performance.now();
+    const first = !this.autoQualityChecked;
+    this.autoQualityChecked = true;
+    if (median > limit && (first || now - this.lastQualityStep > 8000)) {
       const next: Quality = this.stage.quality === 'high' ? 'medium' : 'low';
       console.info(`[autumn-pantry] auto quality: ${this.stage.quality} -> ${next} (median frame ${(median * 1000).toFixed(1)}ms)`);
+      this.lastQualityStep = now;
       this.stage.setQuality(next);
       this.env.setQualityParticles(next !== 'low');
     }

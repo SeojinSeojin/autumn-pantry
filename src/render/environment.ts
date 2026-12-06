@@ -315,7 +315,8 @@ export async function createEnvironment(onProgress?: (d: number, t: number) => v
     t.repeat.set(3, 3);
     return t;
   })();
-  const snowMat = new THREE.MeshStandardMaterial({ color: '#f7f9fc', alphaMap: snowTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1 });
+  // Lambert (not PBR): this layer covers most of the screen in winter, so per-pixel cost matters.
+  const snowMat = new THREE.MeshLambertMaterial({ color: '#f7f9fc', alphaMap: snowTex, transparent: true, opacity: 0, depthWrite: false });
   const snowLayer = new THREE.Mesh(new THREE.CircleGeometry(30, 48).rotateX(-Math.PI / 2), snowMat);
   snowLayer.position.y = -0.335;
   snowLayer.receiveShadow = true;

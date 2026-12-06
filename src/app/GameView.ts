@@ -76,6 +76,8 @@ export class GameView {
   private mouse: { x: number; y: number } | null = null;
   /** Cursor point on the lift plane while a click-selected piece follows the mouse over the tray. */
   private hoverPoint: THREE.Vector3 | null = null;
+  /** Per-item motion state while a piece is carried (velocity, wobble springs, tremble offset). */
+  private carry = new Map<FoodItem, { px: number; pz: number; vx: number; vz: number; ax: number; az: number; wx: number; wz: number; jit: number; seed: number }>();
   private ghosts: FoodItem[] = [];
   private basket = new THREE.Group();
   private basketItems: FoodItem[] = [];
@@ -750,7 +752,7 @@ export class GameView {
     items.forEach((it, i) => {
       const [cx, cy] = cells[i];
       this.cellItems[cy * W + cx] = it;
-      const from = it.position.clone(), fromS = it.scale, fromYaw = it.rotY;
+      const from = it.position.clone(), fromS = it.scale, fromYaw = it.rotY, fromTX = it.tiltX, fromTZ = it.tiltZ;
       const to = this.board.cellCenter(cx, cy);
       const toYaw = this.cellYaw(cx, cy);
       it.groundY = 0;
@@ -763,6 +765,8 @@ export class GameView {
         it.position.y = THREE.MathUtils.lerp(from.y, 0, e);
         it.scale = THREE.MathUtils.lerp(fromS, 1, k);
         it.rotY = THREE.MathUtils.lerp(fromYaw, toYaw, k);
+        it.tiltX = THREE.MathUtils.lerp(fromTX, 0, k);
+        it.tiltZ = THREE.MathUtils.lerp(fromTZ, 0, k);
         it.stretch = 1 + 0.12 * e;
       }, () => {
         if (g !== this.gen) return;
@@ -1082,6 +1086,72 @@ export class GameView {
 
   // ------------------------------------------------------------------ helpers
 
+  /**
+   * Motion for a carried item: follows (x, z) with slight per-item lag (so multi-cell pieces trail like a
+   * little chain), leans into its velocity on an underdamped spring (it wobbles when you stop), trembles
+   * more the faster it moves, and squashes on sharp acceleration.
+   */
+  private carryMotion(it: FoodItem, i: number, tx: number, tz: number, dt: number): void {
+    const M = THREE.MathUtils;
+    let st = this.carry.get(it);
+    if (!st) {
+      st = { px: it.position.x, pz: it.position.z, vx: 0, vz: 0, ax: 0, az: 0, wx: it.tiltX, wz: it.tiltZ, jit: 0, seed: Math.random() * 10 };
+      this.carry.set(it, st);
+    }
+    const h = Math.max(dt, 1 / 240);
+    // follow with a little trailing per item
+    it.position.x = M.damp(it.position.x, tx, 22 - Math.min(i, 3) * 3, dt);
+    it.position.z = M.damp(it.position.z, tz, 22 - Math.min(i, 3) * 3, dt);
+    // smoothed velocity / acceleration (world units per second)
+    const vx = (it.position.x - st.px) / h, vz = (it.position.z - st.pz) / h;
+    st.px = it.position.x; st.pz = it.position.z;
+    const nvx = M.damp(st.vx, vx, 18, dt), nvz = M.damp(st.vz, vz, 18, dt);
+    st.ax = M.damp(st.ax, (nvx - st.vx) / h, 12, dt);
+    st.az = M.damp(st.az, (nvz - st.vz) / h, 12, dt);
+    st.vx = nvx; st.vz = nvz;
+    const speed = Math.hypot(st.vx, st.vz);
+    const accel = Math.hypot(st.ax, st.az);
+    const rm = this.reducedMotion;
+    // lean: target tilt from velocity (+ a kick from acceleration), on a springy joint
+    const wantX = M.clamp(st.vz * 0.035 + st.az * 0.002, -0.42, 0.42);
+    const wantZ = M.clamp(-st.vx * 0.035 - st.ax * 0.002, -0.42, 0.42);
+    if (rm) {
+      it.tiltX = M.damp(it.tiltX, wantX * 0.6, 10, dt);
+      it.tiltZ = M.damp(it.tiltZ, wantZ * 0.6, 10, dt);
+    } else {
+      const K = 170, C = 9; // underdamped: overshoots and wobbles back when you stop
+      st.wx += (-K * (it.tiltX - wantX) - C * st.wx) * h;
+      st.wz += (-K * (it.tiltZ - wantZ) - C * st.wz) * h;
+      it.tiltX = M.clamp(it.tiltX + st.wx * h, -0.6, 0.6);
+      it.tiltZ = M.clamp(it.tiltZ + st.wz * h, -0.6, 0.6);
+    }
+    // tremble: faint when hovering still, stronger as it speeds up
+    const amp = rm ? 0 : 0.012 + Math.min(speed, 14) * 0.009;
+    const t = this.time;
+    const jit = amp * (Math.sin(t * 47 + st.seed) * 0.6 + Math.sin(t * 71 + st.seed * 2.3) * 0.4);
+    it.rotY += jit - st.jit;
+    st.jit = jit;
+    const bob = Math.sin(t * 4 + i) * 0.04;
+    const shakeY = rm ? 0 : amp * 0.35 * Math.sin(t * 59 + st.seed * 1.7);
+    it.position.y = M.damp(it.position.y, LIFT + bob + shakeY, 16, dt);
+    // squash on sharp starts/stops, slight stretch while moving fast
+    const squash = rm ? 0 : M.clamp(accel * 0.0012, 0, 0.14);
+    const stretchUp = rm ? 0 : M.clamp(speed * 0.006, 0, 0.06);
+    it.stretch = M.damp(it.stretch, 1 - squash + stretchUp, 14, dt);
+    it.scale = M.damp(it.scale, 1.05, 16, dt);
+    it.groundY = 0;
+  }
+
+  /** Forget carry state for items no longer carried (so the next pickup starts from rest). */
+  private pruneCarry(active: FoodItem[] | null): void {
+    if (!this.carry.size) return;
+    for (const [it, st] of this.carry) {
+      if (active && active.includes(it)) continue;
+      it.rotY -= st.jit; // remove the tremble offset
+      this.carry.delete(it);
+    }
+  }
+
   /** Copies leaf proxy transforms into the leaf InstancedMesh. */
   private syncLeaves(): void {
     const kids = this.leafRoot.children;
@@ -1133,6 +1203,9 @@ export class GameView {
       if (k >= 1) tw.done?.();
       else this.tweens.push(tw);
     }
+    // carry state belongs only to the piece currently carried (drag or mouse hover-follow)
+    const carried = this.drag ? this.trayItems[this.drag.slot] : this.hoverPoint && this.selected != null && this.preview ? this.trayItems[this.selected] : null;
+    this.pruneCarry(carried);
     // drag follow
     if (this.drag && this.game.tray[this.drag.slot]) {
       const d = this.drag;
@@ -1148,13 +1221,7 @@ export class GameView {
           target.x = THREE.MathUtils.lerp(target.x, sc.x, 0.35);
           target.z = THREE.MathUtils.lerp(target.z, sc.z, 0.35);
         }
-        it.position.x = THREE.MathUtils.damp(it.position.x, target.x, 22, dt);
-        it.position.z = THREE.MathUtils.damp(it.position.z, target.z, 22, dt);
-        it.position.y = THREE.MathUtils.damp(it.position.y, LIFT + Math.sin(this.time * 4 + i) * 0.04, 14, dt);
-        it.scale = THREE.MathUtils.damp(it.scale, 1.05, 16, dt);
-        it.groundY = 0;
-        it.tiltX = THREE.MathUtils.damp(it.tiltX, THREE.MathUtils.clamp((target.z - it.position.z) * 0.4, -0.4, 0.4), 10, dt);
-        it.tiltZ = THREE.MathUtils.damp(it.tiltZ, THREE.MathUtils.clamp(-(target.x - it.position.x) * 0.4, -0.4, 0.4), 10, dt);
+        this.carryMotion(it, i, target.x, target.z, dt);
       });
     }
     // click-selected piece following the mouse over the tray: rides the cursor, pulled firmly onto
@@ -1168,13 +1235,7 @@ export class GameView {
         const free = this.v.set(hp.x + (cells[i][0] - cx), LIFT, hp.z + (cells[i][1] - cy));
         const pull = pv.valid ? 0.72 : 0.45;
         const tx = THREE.MathUtils.lerp(free.x, sc.x, pull), tz = THREE.MathUtils.lerp(free.z, sc.z, pull);
-        it.tiltX = THREE.MathUtils.damp(it.tiltX, THREE.MathUtils.clamp((tz - it.position.z) * 0.4, -0.35, 0.35), 10, dt);
-        it.tiltZ = THREE.MathUtils.damp(it.tiltZ, THREE.MathUtils.clamp(-(tx - it.position.x) * 0.4, -0.35, 0.35), 10, dt);
-        it.position.x = THREE.MathUtils.damp(it.position.x, tx, 24, dt);
-        it.position.z = THREE.MathUtils.damp(it.position.z, tz, 24, dt);
-        it.position.y = THREE.MathUtils.damp(it.position.y, LIFT + Math.sin(this.time * 4 + i) * 0.04, 16, dt);
-        it.scale = THREE.MathUtils.damp(it.scale, 1.05, 18, dt);
-        it.groundY = 0;
+        this.carryMotion(it, i, tx, tz, dt);
       });
     }
     // idle bob of tray pieces + selection glow

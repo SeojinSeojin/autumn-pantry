@@ -12,8 +12,9 @@ more of the same food to collect them, and keep space open as autumn leaves star
 
 ## How to play
 
-- **Drag** a piece from one of the three tree-stump plates onto the tray (or tap a piece, tap a spot to
-  preview, tap again to place). Pieces can be placed in any order.
+- **Drag** a piece from one of the three tree-stump plates onto the tray. Or **click** a piece: it follows
+  the cursor over the tray (centred on it) and one click places it. On touch screens, tap a piece, tap a
+  spot to preview, and tap again to confirm. Pieces can be placed in any order.
 - **Rotate** by tapping the selected piece, the ↻ button, `R`, the mouse wheel, right-click, or a second
   finger while dragging.
 - Connect **4 or more** of the same food side by side (not diagonally) and the squirrel collects them.

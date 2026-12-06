@@ -140,6 +140,18 @@ export class AudioEngine {
       this.tone(base * (1 + i * 0.12), { type: 'triangle', d: 0.12, gain: 0.16, glide: 0.7, when: w });
       this.noise({ type: 'bandpass', freq: 1500 + i * 200, q: 3, d: 0.05, gain: 0.08, when: w });
     }
+    // soft body thump as the piece hits the tray
+    this.tone(95 + cells * 6, { type: 'sine', d: 0.16, gain: 0.14, glide: 0.55, when: 0.14 });
+    this.noise({ type: 'lowpass', freq: 420, q: 0.7, d: 0.09, gain: 0.07, when: 0.14 });
+  }
+
+  /** Little rising "pop" when a placed piece links up with matching food (no collection). */
+  connect(links: number): void {
+    if (!this.throttle('connect', 60)) return;
+    const notes = [0, 4, 7, 12];
+    for (let i = 0; i < Math.min(links, 3); i++) {
+      this.tone(784 * 2 ** (notes[i] / 12), { type: 'sine', d: 0.12, gain: 0.045, glide: 1.02, when: 0.2 + i * 0.05 });
+    }
   }
 
   invalid(): void {

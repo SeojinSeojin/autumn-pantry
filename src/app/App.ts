@@ -19,7 +19,7 @@ import { Squirrel } from '../render/squirrel';
 import { Stage, type Quality } from '../render/stage';
 import { UI } from '../ui/ui';
 import { Rng } from '../core/rng';
-import { greedyStrategy, randomStrategy } from '../sim/strategies';
+import { greedyStrategy, plannerStrategy, randomStrategy } from '../sim/strategies';
 import { GameView, LIFT, touchOffset } from './GameView';
 import { pieceCells, shapeBounds } from '../core/pieces';
 import { TUTORIAL_STEPS, makeTutorialGame } from './tutorial';
@@ -93,7 +93,7 @@ export class App {
       this.food = new FoodRenderer(protos.geometries);
       this.stage.scene.add(this.food.group);
       this.effects = new Effects();
-      this.stage.scene.add(this.effects.points);
+      this.stage.scene.add(this.effects.group);
       this.squirrel = new Squirrel(sqGltf, 2.3);
       this.stage.scene.add(this.squirrel.root);
     } catch (e) {
@@ -552,6 +552,13 @@ export class App {
         (this.view as unknown as { commitPlacement(s: number, r: number, x: number, y: number): void }).commitPlacement(m.slot, m.rotation, m.x, m.y);
         return true;
       },
+      /** Chooses a move without playing it (used by the demo-video recorder to drive real drags). */
+      planMove: (strategy: 'greedy' | 'random' | 'planner' = 'planner') => {
+        if (this.game.gameOver) return null;
+        const s = strategy === 'planner' ? plannerStrategy : strategy === 'greedy' ? greedyStrategy : randomStrategy;
+        return s.choose(this.game, this.botRng);
+      },
+      rotate: (slot: number) => this.view.rotate(slot),
     };
   }
 }

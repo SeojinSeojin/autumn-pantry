@@ -6,7 +6,7 @@
  * animations; the player can keep acting while animations play.
  *
  * Input: drag & drop (mouse / touch / pen), tap-to-select + tap-to-place with
- * a confirming second tap, rotation (tap selected piece, button, R key, wheel,
+ * a confirming second tap (touch) or hover-and-click (mouse), rotation (tap selected piece, button, R key, wheel,
  * right-click, second finger), cancel (Esc, drop off-board, pointercancel).
  */
 import * as THREE from 'three';
@@ -69,6 +69,10 @@ export class GameView {
   private selected: number | null = null;
   private preview: { x: number; y: number; valid: boolean } | null = null;
   private hoverSlot: number | null = null;
+  /** Last mouse position over the canvas (for click-to-place hover previews). */
+  private mouse: { x: number; y: number } | null = null;
+  /** Cursor point on the lift plane while a click-selected piece follows the mouse over the tray. */
+  private hoverPoint: THREE.Vector3 | null = null;
   private ghosts: FoodItem[] = [];
   private basket = new THREE.Group();
   private basketItems: FoodItem[] = [];
@@ -302,6 +306,7 @@ export class GameView {
       if (!animate) { it.position.copy(targets[i]); it.scale = s; return; }
       const from = it.position.clone(), fromS = it.scale, to = targets[i].clone();
       this.tween(0.22, 0, (k) => {
+        if (this.hoverPoint && this.selected === slot) return; // the cursor owns it now
         const e = ease.outCubic(k);
         it.position.lerpVectors(from, to, e);
         it.scale = THREE.MathUtils.lerp(fromS, s, e);
@@ -359,8 +364,9 @@ export class GameView {
     if (this.squirrel.hitTest(ray.ray)) { this.pokeSquirrel(); return; }
     if (this.selected != null) {
       const cell = this.cellAt(e.clientX, e.clientY);
-      if (cell) this.tapCell(cell.x, cell.y);
-      else this.select(null);
+      if (!cell) this.select(null);
+      else if (e.pointerType === 'mouse') this.clickCell(cell.x, cell.y);
+      else this.tapCell(cell.x, cell.y);
     }
   }
 
@@ -373,6 +379,10 @@ export class GameView {
       this.updateDragTarget(e.clientX, e.clientY);
       return;
     }
+    if (e.pointerType === 'mouse') this.mouse = { x: e.clientX, y: e.clientY };
+    if (!this.drag && !this.press && e.pointerType === 'mouse' && this.selected != null && this.inputEnabled && !this.game.gameOver) {
+      this.hoverPlace(e.clientX, e.clientY);
+    }
     if (!this.drag && !this.press && e.pointerType === 'mouse' && this.game && !this.game.gameOver) {
       const h = this.slotAt(e.clientX, e.clientY);
       if (h !== this.hoverSlot) {
@@ -380,7 +390,7 @@ export class GameView {
         this.hoverSlot = h;
         if (prev != null) this.layoutTraySlot(prev, true);
         if (h != null) this.layoutTraySlot(h, true);
-        this.stage.canvas.style.cursor = h != null ? 'grab' : 'default';
+        this.stage.canvas.style.cursor = h != null ? 'grab' : this.selected != null && this.preview ? 'pointer' : 'default';
       }
     }
   }
@@ -509,41 +519,79 @@ export class GameView {
     const slot = this.selected!;
     const piece = this.game.tray[slot]!;
     const rot = this.rotations[slot];
-    const { cells, cx, cy } = this.pieceOffsets(piece, rot);
+    const { cells } = this.pieceOffsets(piece, rot);
     // Second tap on the current valid preview confirms.
     if (this.preview && this.preview.valid) {
       const inside = cells.some(([dx, dy]) => dx + this.preview!.x === x && dy + this.preview!.y === y);
       if (inside) { this.confirmPreview(); return; }
     }
-    const b = shapeBounds(cells);
-    const { width, height } = this.game.board;
-    const ax = THREE.MathUtils.clamp(x - Math.round(cx), 0, width - b.w);
-    const ay = THREE.MathUtils.clamp(y - Math.round(cy), 0, height - b.h);
+    const { ax, ay } = this.centredAnchor(x, y);
     this.setPreview(ax, ay);
   }
 
-  private setPreview(ax: number, ay: number): void {
+  /** Anchor that centres the selected piece on board cell (x, y), pushed inward to stay on the tray. */
+  private centredAnchor(x: number, y: number): { ax: number; ay: number } {
+    const slot = this.selected!;
+    const { cells, cx, cy } = this.pieceOffsets(this.game.tray[slot]!, this.rotations[slot]);
+    const b = shapeBounds(cells);
+    const { width, height } = this.game.board;
+    return {
+      ax: THREE.MathUtils.clamp(x - Math.round(cx), 0, width - b.w),
+      ay: THREE.MathUtils.clamp(y - Math.round(cy), 0, height - b.h),
+    };
+  }
+
+  /** Mouse: the selected piece follows the cursor over the tray as a live preview. */
+  private hoverPlace(clientX: number, clientY: number): void {
+    const cell = this.cellAt(clientX, clientY);
+    if (!cell) {
+      if (this.preview) { this.clearPreview(); this.stage.canvas.style.cursor = 'default'; }
+      return;
+    }
+    const p = this.stage.screenToPlane(clientX, clientY, LIFT);
+    if (p) (this.hoverPoint ??= new THREE.Vector3()).copy(p);
+    const { ax, ay } = this.centredAnchor(cell.x, cell.y);
+    if (this.preview && this.preview.x === ax && this.preview.y === ay) return;
+    this.setPreview(ax, ay, true, !this.hoverPoint);
+    this.stage.canvas.style.cursor = 'pointer';
+  }
+
+  /** Mouse: one click on the tray places the selected piece (centred on the clicked cell). */
+  private clickCell(x: number, y: number): void {
+    const { ax, ay } = this.centredAnchor(x, y);
+    if (!this.preview || this.preview.x !== ax || this.preview.y !== ay) this.setPreview(ax, ay, true, !this.hoverPoint);
+    if (this.preview!.valid) {
+      this.confirmPreview();
+      this.stage.canvas.style.cursor = 'default';
+    } else {
+      this.audio.invalid();
+      this.squirrel.play('poke');
+    }
+  }
+
+  private setPreview(ax: number, ay: number, silent = false, float = true): void {
     const slot = this.selected!;
     const piece = this.game.tray[slot]!;
     const rot = this.rotations[slot];
     const valid = this.game.canPlace(slot, rot, ax, ay);
     this.preview = { x: ax, y: ay, valid };
     this.showSnap(piece, rot, { x: ax, y: ay, valid, near: true });
-    // float the piece above its preview cells
+    // float the piece above its preview cells (the mouse hover follow does this per frame instead)
     const cells = pieceCells(piece.shape, rot);
-    this.trayItems[slot].forEach((it, i) => {
+    if (float) this.trayItems[slot].forEach((it, i) => {
       const to = this.board.cellCenter(cells[i][0] + ax, cells[i][1] + ay).setY(LIFT);
       const from = it.position.clone(), fromS = it.scale;
       it.groundY = 0;
       this.tween(0.18, 0, (k) => { const e = ease.outCubic(k); it.position.lerpVectors(from, to, e); it.scale = THREE.MathUtils.lerp(fromS, 1, e); });
     });
     this.squirrel.lookAt(this.board.cellCenter(ax, ay));
-    if (!valid) this.audio.invalid();
+    if (!valid && !silent) this.audio.invalid();
   }
 
   private clearPreview(): void {
     const slot = this.selected;
     this.preview = null;
+    this.hoverPoint = null;
     this.board.clearHighlights();
     this.ghosts.forEach((g) => (g.visible = false));
     if (slot != null) this.layoutTraySlot(slot, true);
@@ -553,6 +601,7 @@ export class GameView {
     const slot = this.selected!;
     const p = this.preview!;
     this.preview = null;
+    this.hoverPoint = null;
     this.selected = null;
     this.board.clearHighlights();
     this.ghosts.forEach((g) => (g.visible = false));
@@ -605,6 +654,10 @@ export class GameView {
       this.drag.snap = null;
       const sp = this.stage.toScreen(this.drag.target.clone().setY(LIFT).add(new THREE.Vector3(0, 0, this.drag.pointerType === 'touch' || this.drag.pointerType === 'pen' ? touchOffset(this.stage.layout.mode) : 0)));
       this.updateDragTarget(sp.x, sp.y);
+    } else if (this.preview && this.selected === slot && this.mouse && this.cellAt(this.mouse.x, this.mouse.y)) {
+      const c = this.cellAt(this.mouse.x, this.mouse.y)!;
+      const { ax, ay } = this.centredAnchor(c.x, c.y);
+      this.setPreview(ax, ay, true, !this.hoverPoint);
     } else if (this.preview && this.selected === slot) {
       const piece = this.game.tray[slot]!;
       const b = shapeBounds(pieceCells(piece.shape, this.rotations[slot]));
@@ -660,24 +713,100 @@ export class GameView {
       const to = this.board.cellCenter(cx, cy);
       const toYaw = this.cellYaw(cx, cy);
       it.groundY = 0;
+      const last = i === items.length - 1;
+      const g = this.gen;
+      // drop: a quick anticipation stretch while falling, then impact
       this.tween(0.16, i * 0.03, (k) => {
         const e = ease.inQuad(k);
         it.position.lerpVectors(from, to, ease.outCubic(k));
         it.position.y = THREE.MathUtils.lerp(from.y, 0, e);
         it.scale = THREE.MathUtils.lerp(fromS, 1, k);
         it.rotY = THREE.MathUtils.lerp(fromYaw, toYaw, k);
+        it.stretch = 1 + 0.12 * e;
       }, () => {
-        this.tween(0.22, 0, (k) => { it.stretch = 1 - Math.sin(k * Math.PI) * 0.18 * (1 - k); });
+        if (g !== this.gen) return;
+        this.landImpact(it, to, cells.length);
+        if (last) this.onPieceLanded(cells, collectedCells, g);
       });
     });
     this.audio.place(cells.length);
 
     // Authoritative state update.
     const result = this.game.place(slot, rotation, x, y);
+    const collectedCells = new Set<number>();
+    for (const grp of result.collected) for (const [cx, cy] of grp.cells) collectedCells.add(cy * W + cx);
     this.rotations[slot] = 0;
     this.applyResult(result);
     this.events.onMove(result);
     this.emitTrayScreen();
+  }
+
+  /** Per-item landing: squash-and-bounce, dust puff and an impact ring on the tile. */
+  private landImpact(it: FoodItem, at: THREE.Vector3, pieceSize: number): void {
+    const rm = this.reducedMotion;
+    const amp = rm ? 0.5 : 1;
+    this.effects.puff(at, '#fff6e6', rm ? 4 : 9, 1 + pieceSize * 0.08);
+    this.effects.ring(at, '#fff4da', 0.62, 0.4, 0.55);
+    // items about to be collected only get a quick squash before their pop
+    const flying = this.transient.has(it);
+    this.tween(flying ? 0.14 : 0.42, 0, (k) => {
+      // damped spring: instant squash on contact, a small rebound, settle
+      it.stretch = flying ? 1 - 0.25 * amp * Math.sin(k * Math.PI) : 1 - 0.3 * amp * Math.exp(-6 * k) * Math.cos(k * 15);
+      if (!rm && !flying && !this.transient.has(it)) {
+        const hop = k > 0.12 && k < 0.62 ? Math.sin(((k - 0.12) / 0.5) * Math.PI) : 0;
+        it.position.y = 0.09 * hop;
+      }
+    }, () => { it.stretch = 1; if (!this.transient.has(it)) it.position.y = 0; });
+  }
+
+  /**
+   * After the whole piece lands: nearby food gets jostled by the thump, and same-food neighbours that the
+   * piece now touches do a happy hop with a little glint, so connections read at a glance.
+   */
+  private onPieceLanded(cells: (readonly [number, number])[], collected: Set<number>, g: number): void {
+    const W = this.game.board.width, H = this.game.board.height;
+    const placed = new Set(cells.map(([x, y]) => y * W + x));
+    const placedType = new Map<number, number>();
+    for (const idx of placed) { const t = this.game.board.get(idx % W, Math.floor(idx / W)); if (t >= 0) placedType.set(idx, t); }
+    const linked = new Set<number>();
+    const near = new Map<number, number>(); // idx -> distance
+    for (const [px, py] of cells) {
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = px + dx, y = py + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const idx = y * W + x;
+        if (placed.has(idx) || collected.has(idx)) continue;
+        const d = Math.hypot(dx, dy);
+        if (d > 2.3) continue;
+        near.set(idx, Math.min(near.get(idx) ?? 9, d));
+        if (Math.abs(dx) + Math.abs(dy) === 1 && this.game.board.get(x, y) === placedType.get(py * W + px)) linked.add(idx);
+      }
+    }
+    // the placed piece itself may complete links; tiles that will be collected get their own show
+    if (collected.size === 0 && linked.size > 0) {
+      this.audio.connect(linked.size);
+    }
+    if (this.reducedMotion) return;
+    for (const [idx, d] of near) {
+      const it = this.cellItems[idx];
+      if (!it || this.transient.has(it)) continue;
+      const happy = linked.has(idx) && collected.size === 0;
+      const h = happy ? 0.16 : 0.05 / d;
+      const delay = happy ? 0.04 : d * 0.035;
+      const at = this.board.cellCenter(idx % W, Math.floor(idx / W));
+      if (happy) this.tween(0.01, delay, () => {}, () => { if (g === this.gen) this.effects.burst(at, FOOD_COLORS[it.type], 5, 0.5); });
+      const tilt = happy ? 0 : (Math.random() - 0.5) * 0.12;
+      this.tween(happy ? 0.34 : 0.24, delay, (k) => {
+        if (g !== this.gen || this.cellItems[idx] !== it || this.transient.has(it)) return;
+        const s = Math.sin(k * Math.PI);
+        it.position.y = h * s;
+        it.stretch = 1 + (happy ? 0.12 : 0.05) * s - (k > 0.85 ? 0.1 * Math.sin(((k - 0.85) / 0.15) * Math.PI) : 0);
+        it.tiltZ = tilt * s;
+      }, () => {
+        if (this.cellItems[idx] !== it || this.transient.has(it)) return;
+        it.position.y = 0; it.stretch = 1; it.tiltZ = 0;
+      });
+    }
   }
 
   private applyResult(r: MoveResult): void {
@@ -970,12 +1099,32 @@ export class GameView {
         it.tiltZ = THREE.MathUtils.damp(it.tiltZ, THREE.MathUtils.clamp(-(target.x - it.position.x) * 0.4, -0.4, 0.4), 10, dt);
       });
     }
+    // click-selected piece following the mouse over the tray: rides the cursor, pulled firmly onto
+    // the previewed cells so it reads where it will land
+    if (!this.drag && this.hoverPoint && this.selected != null && this.preview && this.game.tray[this.selected]) {
+      const slot = this.selected;
+      const hp = this.hoverPoint, pv = this.preview;
+      const { cells, cx, cy } = this.pieceOffsets(this.game.tray[slot]!, this.rotations[slot]);
+      this.trayItems[slot].forEach((it, i) => {
+        const sc = this.board.cellCenter(cells[i][0] + pv.x, cells[i][1] + pv.y);
+        const free = this.v.set(hp.x + (cells[i][0] - cx), LIFT, hp.z + (cells[i][1] - cy));
+        const pull = pv.valid ? 0.72 : 0.45;
+        const tx = THREE.MathUtils.lerp(free.x, sc.x, pull), tz = THREE.MathUtils.lerp(free.z, sc.z, pull);
+        it.tiltX = THREE.MathUtils.damp(it.tiltX, THREE.MathUtils.clamp((tz - it.position.z) * 0.4, -0.35, 0.35), 10, dt);
+        it.tiltZ = THREE.MathUtils.damp(it.tiltZ, THREE.MathUtils.clamp(-(tx - it.position.x) * 0.4, -0.35, 0.35), 10, dt);
+        it.position.x = THREE.MathUtils.damp(it.position.x, tx, 24, dt);
+        it.position.z = THREE.MathUtils.damp(it.position.z, tz, 24, dt);
+        it.position.y = THREE.MathUtils.damp(it.position.y, LIFT + Math.sin(this.time * 4 + i) * 0.04, 16, dt);
+        it.scale = THREE.MathUtils.damp(it.scale, 1.05, 18, dt);
+        it.groundY = 0;
+      });
+    }
     // idle bob of tray pieces + selection glow
     for (let s = 0; s < 3; s++) {
       const glow = this.coasterGlow[s].material as THREE.MeshBasicMaterial;
       const active = this.selectedSlot === s;
       glow.opacity = THREE.MathUtils.damp(glow.opacity, active ? 0.75 + Math.sin(this.time * 5) * 0.15 : 0, 10, dt);
-      if (this.drag?.slot === s) continue;
+      if (this.drag?.slot === s || (this.hoverPoint && this.selected === s)) continue;
       for (const it of this.trayItems[s]) {
         it.tiltX = THREE.MathUtils.damp(it.tiltX, 0, 8, dt);
         it.tiltZ = THREE.MathUtils.damp(it.tiltZ, 0, 8, dt);

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  ap, boot, cellScreen, firstFit, foodCount, leafCount, pointerDrag, slotScreen, state, waitIdle,
+  ap, boot, cellScreen, firstFit, foodCount, leafCount, pointerDrag, pointerTap, slotScreen, state, waitIdle,
 } from './helpers';
 
 const SHAPE_CELLS: Record<string, [number, number][]> = {
@@ -147,16 +147,61 @@ test.describe('placing pieces', () => {
     expect(foodCount(s1.board)).toBe(0);
   });
 
-  test('tap to select, tap to preview, tap again to confirm', async ({ page }) => {
+  test('mouse: click a piece, hover previews centred on the cursor, one click places', async ({ page }) => {
     await boot(page, 'seed=TAPTAP');
     const s0 = await state(page);
+    const piece = s0.tray[0]!;
     const from = await slotScreen(page, 0);
     await page.mouse.click(from.x, from.y);
     const cell = await cellScreen(page, 3, 3);
+    await page.mouse.move(cell.x, cell.y, { steps: 6 });
+    expect(foodCount((await state(page)).board)).toBe(0); // hovering only previews
     await page.mouse.click(cell.x, cell.y);
+    const s1 = await state(page);
+    expect(s1.tray[0]).toBeNull();
+    expect(foodCount(s1.board)).toBe(piece.types.length);
+    // the piece is centred on the clicked cell: (3,3) is one of the placed cells
+    expect(s1.board[3][3]).not.toBe('.');
+  });
+
+  test('mouse: clicking near the edge keeps the piece on the tray; invalid click keeps the selection', async ({ page }) => {
+    await boot(page, 'seed=TAPTAP');
+    const s0 = await state(page);
+    const slot = s0.tray.findIndex((t) => t && t.types.length >= 2);
+    test.skip(slot < 0, 'needs a multi-cell piece');
+    const n = s0.tray[slot]!.types.length;
+    const from = await slotScreen(page, slot);
+    await page.mouse.click(from.x, from.y);
+    const corner = await cellScreen(page, 6, 6);
+    await page.mouse.click(corner.x, corner.y);
+    let s = await state(page);
+    expect(s.tray[slot]).toBeNull();
+    expect(foodCount(s.board)).toBe(n);
+    expect(s.board[6][6]).not.toBe('.');
+    // fill a cell, then click a piece onto it: nothing is placed and the piece stays selected
+    await ap(page, 'setBoard', ['.......', '.......', '.......', '...0...', '.......', '.......', '.......']);
+    s = await state(page);
+    const other = s.tray.findIndex((t) => t && t.types.length === 1);
+    test.skip(other < 0, 'needs a single piece');
+    const f2 = await slotScreen(page, other);
+    await page.mouse.click(f2.x, f2.y);
+    const busy = await cellScreen(page, 3, 3);
+    await page.mouse.click(busy.x, busy.y);
+    s = await state(page);
+    expect(s.tray[other]).not.toBeNull();
+    expect(await page.evaluate(() => (window as unknown as { __ap: { app: { view: { selectedSlot: number | null } } } }).__ap.app.view.selectedSlot)).toBe(other);
+  });
+
+  test('touch: tap to select, tap to preview, tap again to confirm', async ({ page }) => {
+    await boot(page, 'seed=TAPTAP');
+    const s0 = await state(page);
+    const from = await slotScreen(page, 0);
+    await pointerTap(page, from, 'touch');
+    const cell = await cellScreen(page, 3, 3);
+    await pointerTap(page, cell, 'touch');
     let s1 = await state(page);
     expect(foodCount(s1.board)).toBe(0); // first tap only previews
-    await page.mouse.click(cell.x, cell.y);
+    await pointerTap(page, cell, 'touch');
     s1 = await state(page);
     expect(s1.tray[0]).toBeNull();
     expect(foodCount(s1.board)).toBe(s0.tray[0]!.types.length);

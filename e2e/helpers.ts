@@ -61,3 +61,17 @@ export async function pointerDrag(page: Page, from: { x: number; y: number }, to
     ev('pointerup', to.x, to.y);
   }, { from, to, pointerType, steps });
 }
+
+/** Dispatches a tap (down + up, no movement) with a specific pointerType. */
+export async function pointerTap(page: Page, at: { x: number; y: number }, pointerType: 'touch' | 'mouse' | 'pen'): Promise<void> {
+  await page.evaluate(async ({ at, pointerType }) => {
+    const c = document.getElementById('game-canvas')!;
+    const ev = (type: string) => c.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 9, pointerType, clientX: at.x, clientY: at.y, isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+    }));
+    ev('pointerdown');
+    await new Promise((r) => setTimeout(r, 40));
+    ev('pointerup');
+    await new Promise((r) => setTimeout(r, 30));
+  }, { at, pointerType });
+}

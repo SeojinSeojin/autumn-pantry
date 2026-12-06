@@ -80,9 +80,10 @@ list.forEach((url, i) => {
   }, undefined, (e) => console.error('load fail', url, e));
 });
 
-const clock = new THREE.Clock();
+const clock = new THREE.Timer();
 const v = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
+  clock.update();
   const dt = clock.getDelta();
   mixers.forEach((m) => m.update(dt));
   controls.update();

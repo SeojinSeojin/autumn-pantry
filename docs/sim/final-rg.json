@@ -1,0 +1,58 @@
+{
+  "games": 200,
+  "maxMoves": 600,
+  "results": {
+    "default": [
+      {
+        "strategy": "random",
+        "games": 200,
+        "moves": {
+          "mean": 29.03,
+          "p10": 20,
+          "p50": 28,
+          "p90": 38
+        },
+        "score": {
+          "mean": 698.41,
+          "p10": 220,
+          "p50": 575,
+          "p90": 1343
+        },
+        "groupsPerMove": 0.2240785394419566,
+        "largestGroupMean": 6.39,
+        "largestGroupMax": 11,
+        "longestStreakMean": 2.68,
+        "multiGroupPerGame": 0.055,
+        "avgOccupancy": 0.47281980435812865,
+        "avgLegalMoves": 70.88637846647237,
+        "cappedRate": 0,
+        "earlyEndRate": 0.005
+      },
+      {
+        "strategy": "greedy",
+        "games": 200,
+        "moves": {
+          "mean": 75.81,
+          "p10": 59,
+          "p50": 75,
+          "p90": 93
+        },
+        "score": {
+          "mean": 4206.625,
+          "p10": 2730,
+          "p50": 4037,
+          "p90": 5903
+        },
+        "groupsPerMove": 0.4487534626038781,
+        "largestGroupMean": 6.27,
+        "largestGroupMax": 8,
+        "longestStreakMean": 7.47,
+        "multiGroupPerGame": 0.245,
+        "avgOccupancy": 0.3499390629710878,
+        "avgLegalMoves": 94.1991359469229,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

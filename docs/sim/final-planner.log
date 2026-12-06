@@ -1,0 +1,3 @@
+default                              planner  moves μ   121 [p10     96 p50    124 p90    145] score μ  7382 p50   7364 | grp/mv  0.473 maxGrp μ   6.4 (7) streak μ   8.4 multi/g    0.8 occ     34% legal    105 capped      0% early      0%  (54s)
+
+wrote docs/sim/final-planner.json

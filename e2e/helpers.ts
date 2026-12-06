@@ -5,7 +5,7 @@ export interface State {
   tray: ({ id: number; shape: string; types: number[] } | null)[]; seed: string;
   stats: { itemsCollected: number; piecesPlaced: number }; animating: boolean;
   pending: [number, number][]; tutorial: number; modal: string | null;
-  visualCount: { food: number; leaves: number };
+  visualCount: { food: number; leaves: number; orphans: number };
 }
 
 export async function boot(page: Page, query = ''): Promise<string[]> {

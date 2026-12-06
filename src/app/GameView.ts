@@ -76,6 +76,12 @@ export class GameView {
   private leafGeo = buildLeafGeometry(0.8);
   private leafMats = ['#c9612f', '#d98a3a', '#b5472b', '#dca444'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
   private time = 0;
+  /** True from the moment an item is thrown to the squirrel until it lands in the basket. */
+  private carryActive = false;
+  /** Items currently animating away (collected); removed on attach. */
+  private transient = new Set<FoodItem>();
+  /** Incremented on attach so late callbacks from a previous game are ignored. */
+  private gen = 0;
   private pointers = new Set<number>();
   private v = new THREE.Vector3();
 
@@ -165,6 +171,11 @@ export class GameView {
 
   attach(game: Game, animateIn = true): void {
     this.cancelInteraction();
+    this.gen++;
+    for (const it of this.transient) this.food.remove(it);
+    this.transient.clear();
+    this.squirrel.carry(null);
+    this.carryActive = false;
     this.game = game;
     for (const it of this.cellItems) if (it) this.food.remove(it);
     for (const slot of this.trayItems) for (const it of slot) this.food.remove(it);
@@ -211,6 +222,7 @@ export class GameView {
     this.basket.rotation.y = l.mode === 'landscape' ? 0.4 : -0.3;
     this.layoutBasketItems();
     this.squirrel.setHome(l.squirrelHome.clone().setY(-0.36), l.squirrelYaw);
+    this.squirrel.root.scale.setScalar(l.mode === 'portrait' ? 1.18 : 1);
     if (this.game) for (let s = 0; s < 3; s++) this.layoutTraySlot(s, false);
     this.emitTrayScreen();
   }
@@ -693,8 +705,8 @@ export class GameView {
         this.cellItems[idx] = null;
         if (!it) return;
         const delay = gDelay + i * (this.reducedMotion ? 0.015 : 0.04);
-        const toSquirrel = !carried && !this.squirrel.isBusy && !this.squirrel.isSleeping && i === cells.length - 1;
-        if (toSquirrel) carried = true;
+        const toSquirrel = !carried && !this.carryActive && !this.squirrel.isBusy && !this.squirrel.isSleeping && i === cells.length - 1;
+        if (toSquirrel) { carried = true; this.carryActive = true; }
         this.flyCollected(it, delay, toSquirrel ? null : basketTarget);
       });
       this.events.onPopup(`+${Math.round(g.score * r.score.multiGroup * r.score.streak)}`, centroid.clone().setY(0.8), g.cells.length >= 7 ? 'big' : 'score', gDelay);
@@ -742,6 +754,13 @@ export class GameView {
   /** Pop + arc flight to the basket (or into the squirrel's paws). */
   private flyCollected(it: FoodItem, delay: number, basketTarget: THREE.Vector3 | null): void {
     const start = it.position.clone();
+    const gen = this.gen;
+    this.transient.add(it);
+    const finish = () => {
+      this.transient.delete(it);
+      this.food.remove(it);
+      if (gen === this.gen) this.addToBasket(it.type);
+    };
     it.shadow = true;
     // anticipation pop
     this.tween(0.14, delay, (k) => {
@@ -760,10 +779,7 @@ export class GameView {
           it.scale = THREE.MathUtils.lerp(1, 0.62, k);
           it.groundY = THREE.MathUtils.lerp(0, -0.36, k);
           it.rotY += 0.12;
-        }, () => {
-          this.food.remove(it);
-          this.addToBasket(it.type);
-        });
+        }, finish);
       } else {
         // the squirrel catches this one and carries it to the basket
         const sq = this.squirrel;
@@ -785,6 +801,7 @@ export class GameView {
           const dir = sq.root.position.clone().sub(b).setY(0).normalize();
           const stand = b.clone().addScaledVector(dir, 0.95);
           sq.hopTo(stand, () => {
+            if (gen !== this.gen) return;
             sq.faceTowards(b);
             sq.play('eat');
             this.tween(0.35, 0.15, (k) => {
@@ -794,8 +811,8 @@ export class GameView {
               it.position.y += Math.sin(k * Math.PI) * 0.4;
             }, () => {
               sq.carry(null);
-              this.food.remove(it);
-              this.addToBasket(it.type);
+              finish();
+              this.carryActive = false;
               this.tween(0.01, 0.5, () => {}, () => sq.goHome());
             });
           });
@@ -906,8 +923,11 @@ export class GameView {
   }
 
   /** Number of food items currently mapped to board cells (for consistency checks). */
-  visualBoardCount(): { food: number; leaves: number } {
-    return { food: this.cellItems.filter((x) => x).length, leaves: this.leafMeshes.size };
+  visualBoardCount(): { food: number; leaves: number; orphans: number } {
+    const board = this.cellItems.filter((x) => x).length;
+    const tray = this.trayItems.reduce((a, s) => a + s.length, 0);
+    const accounted = board + tray + this.ghosts.length + this.basketItems.length + this.transient.size;
+    return { food: board, leaves: this.leafMeshes.size, orphans: this.food.size - accounted };
   }
 
   /** True while any animation is running (used by tests / screenshots). */

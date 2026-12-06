@@ -1,0 +1,4 @@
+default                              random   moves μ    29 [p10     20 p50     28 p90     38] score μ   698 p50    575 | grp/mv  0.224 maxGrp μ   6.4 (11) streak μ   2.7 multi/g    0.1 occ     47% legal     71 capped      0% early      1%  (1s)
+default                              greedy   moves μ    76 [p10     59 p50     75 p90     93] score μ  4207 p50   4037 | grp/mv  0.449 maxGrp μ   6.3 (8) streak μ   7.5 multi/g    0.2 occ     35% legal     94 capped      0% early      0%  (7s)
+
+wrote docs/sim/final-rg.json

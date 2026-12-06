@@ -215,7 +215,7 @@ export class Squirrel {
     }
   }
 
-  get isBusy(): boolean { return this.hops.length > 0 || this.busyT > 0; }
+  get isBusy(): boolean { return this.hops.length > 0 || this.busyT > 0 || this.carried !== null; }
   get isSleeping(): boolean { return this.sleeping; }
 
   lookAt(p: THREE.Vector3 | null): void {

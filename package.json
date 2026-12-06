@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Autumn Pantry — a cozy low-poly 3D puzzle game about a squirrel stocking up for winter.",
+  "description": "Autumn Pantry \u2014 a cozy low-poly 3D puzzle game about a squirrel stocking up for winter.",
   "engines": {
     "node": ">=20.19"
   },
@@ -15,7 +15,11 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "simulate": "vite-node scripts/simulate.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:all": "npm test && npm run test:e2e",
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "manifest": "node scripts/build-manifest.mjs",
+    "package:itch": "npm run build && node scripts/package-itch.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "5.3.0",
@@ -30,5 +34,6 @@
     "vite": "8.4.1",
     "vite-node": "6.0.0",
     "vitest": "5.1.2"
-  }
+  },
+  "license": "UNLICENSED"
 }

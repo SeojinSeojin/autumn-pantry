@@ -1,0 +1,33 @@
+{
+  "games": 40,
+  "maxMoves": 600,
+  "results": {
+    "default": [
+      {
+        "strategy": "planner",
+        "games": 40,
+        "moves": {
+          "mean": 120.875,
+          "p10": 96,
+          "p50": 124,
+          "p90": 145
+        },
+        "score": {
+          "mean": 7382.275,
+          "p10": 5135,
+          "p50": 7364,
+          "p90": 9703
+        },
+        "groupsPerMove": 0.4732161323681489,
+        "largestGroupMean": 6.425,
+        "largestGroupMax": 7,
+        "longestStreakMean": 8.425,
+        "multiGroupPerGame": 0.75,
+        "avgOccupancy": 0.33532583256691195,
+        "avgLegalMoves": 105.33463625396398,
+        "cappedRate": 0,
+        "earlyEndRate": 0
+      }
+    ]
+  }
+}

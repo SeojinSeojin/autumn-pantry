@@ -1,0 +1,96 @@
+{
+  "sources": [
+    {
+      "id": "grab3d-cute-squirrel",
+      "title": "Cute Squirrel (Cozy Animals Kit)",
+      "author": "Grab3D",
+      "url": "https://grab3d.com/models/animals/cute-squirrel/",
+      "download": "https://grab3d.com/dl/cute-squirrel/cute-squirrel.glb",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "files": ["characters/squirrel.glb"],
+      "why": "The cutest free squirrel found: big eyes, blush cheeks, cream belly and large curled tail; textured, commercially usable without restriction.",
+      "modifications": "Static sculpt rigged at runtime: procedural skeleton (hips, chest, head, 4-bone tail) with computed smooth skin weights; eye meshes re-parented to the head bone for blinking; all animation is procedural. Roughness raised for a matte look. Geometry unmodified on disk."
+    },
+    {
+      "id": "poly-google-acorn",
+      "title": "Acorn",
+      "author": "Poly by Google",
+      "url": "https://poly.pizza/m/cQ-FnrdHHVw",
+      "download": "https://static.poly.pizza/04f7a91e-9743-423b-a817-009c16a116da.glb",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "attributionRequired": true,
+      "attribution": "Acorn by Poly by Google [CC-BY 3.0] (https://creativecommons.org/licenses/by/3.0/) via Poly Pizza (https://poly.pizza/m/cQ-FnrdHHVw)",
+      "files": ["food/acorn.glb"],
+      "why": "Iconic golden acorn with cap and stem; reads clearly at small sizes.",
+      "modifications": "Texture colours baked into vertex colours at load time, slight desaturation, merged into one geometry, normalised in size/pivot. File unmodified on disk."
+    },
+    {
+      "id": "poly-google-pinecone",
+      "title": "Pinecone",
+      "author": "Poly by Google",
+      "url": "https://poly.pizza/m/9afIin1wLCy",
+      "download": "https://static.poly.pizza/83e7f4a9-8a31-43b5-9d51-3b5f056fba67.glb",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "attributionRequired": true,
+      "attribution": "Pinecone by Poly by Google [CC-BY 3.0] (https://creativecommons.org/licenses/by/3.0/) via Poly Pizza (https://poly.pizza/m/9afIin1wLCy)",
+      "files": ["food/pinecone.glb"],
+      "why": "Distinct scaly silhouette, unmistakable from the round nuts.",
+      "modifications": "Texture baked into vertex colours and tinted toward dusty olive so it is distinguishable from acorns and chestnuts; normalised size/pivot. File unmodified on disk."
+    },
+    {
+      "id": "poly-google-basket",
+      "title": "Basket",
+      "author": "Poly by Google",
+      "url": "https://poly.pizza/m/a0umk-CRRwo",
+      "download": "https://static.poly.pizza/2d220908-21c7-42f6-bd9d-90235d564205.glb",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "attributionRequired": true,
+      "attribution": "Basket by Poly by Google [CC-BY 3.0] (https://creativecommons.org/licenses/by/3.0/) via Poly Pizza (https://poly.pizza/m/a0umk-CRRwo)",
+      "files": ["furniture/basket.glb"],
+      "why": "Simple woven basket that becomes the squirrel's pantry basket.",
+      "modifications": "Recoloured from pink to warm wicker via vertex-colour baking; normalised size. File unmodified on disk."
+    },
+    {
+      "id": "kenney-food-kit",
+      "title": "Food Kit (grapes)",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://kenney.nl/assets/food-kit",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "files": ["food/berries.glb", "food/Textures/colormap.png"],
+      "why": "Clustered-berry silhouette used for the berries food type.",
+      "modifications": "Palette texture baked into vertex colours, fruit shifted to muted elderberry purple and leaf to sage; normalised. Files unmodified on disk (grapes.glb renamed to berries.glb)."
+    },
+    {
+      "id": "kenney-nature-kit",
+      "title": "Nature Kit",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://kenney.nl/assets/nature-kit",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "filesGlob": "environment/*.glb",
+      "why": "Consistent low-poly autumn trees, stumps, logs, mushrooms, fences, rocks, grass and flowers.",
+      "modifications": "Original materials replaced with an art-directed autumn palette (per-material colour map with per-prop variation), baked into vertex colours and merged into two meshes (solid props, swaying foliage). Files unmodified on disk."
+    }
+  ],
+  "procedural": [
+    { "title": "Chestnut, toadstool mushroom", "file": "src/render/foodModels.ts", "notes": "Built from lathe geometry with vertex colours (no suitable free chestnut existed; free mushrooms were too crude at play size)." },
+    { "title": "Wooden puzzle tray, tree-slice stumps, leaves, snow, ground, wood-grain textures", "file": "src/render/boardModel.ts, src/render/environment.ts, src/app/GameView.ts", "notes": "Procedural geometry and canvas textures." },
+    { "title": "All sound effects, ambience and music", "file": "src/audio/audio.ts", "notes": "Synthesised at runtime with the Web Audio API; no audio files are shipped." },
+    { "title": "UI icons, logo, food silhouettes", "file": "src/ui/icons.ts", "notes": "Original inline SVG." }
+  ],
+  "fonts": [
+    { "title": "Fredoka", "author": "The Fredoka Project Authors", "license": "OFL-1.1", "url": "https://github.com/hafontia/Fredoka-One", "via": "@fontsource/fredoka" },
+    { "title": "Nunito", "author": "The Nunito Project Authors", "license": "OFL-1.1", "url": "https://github.com/googlefonts/nunito", "via": "@fontsource/nunito" }
+  ],
+  "code": [
+    { "title": "three.js", "license": "MIT", "url": "https://threejs.org" }
+  ]
+}

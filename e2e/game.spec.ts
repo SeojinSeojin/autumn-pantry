@@ -197,6 +197,7 @@ test.describe('game flow', () => {
     const s = await state(page);
     expect(s.visualCount.food).toBe(foodCount(s.board));
     expect(s.visualCount.leaves).toBe(leafCount(s.board));
+    expect(s.visualCount.orphans).toBe(0); // no food stranded mid-air (carry regression)
     expect(s.stats.itemsCollected).toBeGreaterThan(0);
     expect(s.score).toBeGreaterThan(0);
   });
@@ -210,6 +211,8 @@ test.describe('game flow', () => {
     expect(s.modal).toBe('gameover');
     await expect(page.locator('.go-score')).toHaveText(s.score.toLocaleString('en-US'));
     await expect(page.locator('.stat')).toHaveCount(4);
+    await waitIdle(page);
+    expect((await state(page)).visualCount.orphans).toBe(0);
     await page.locator('[data-act="again"]').click();
     const s2 = await state(page);
     expect(s2.gameOver).toBe(false);
@@ -230,6 +233,16 @@ test.describe('game flow', () => {
     expect(s1.board).toEqual(s0.board);
     expect(s1.score).toBe(s0.score);
     expect(s1.tray).toEqual(s0.tray);
+  });
+
+  test('restarting mid-animation leaves no stranded items', async ({ page }) => {
+    await boot(page, 'seed=MIDANI');
+    for (let i = 0; i < 12; i++) { await ap(page, 'autoMove', 'greedy'); await page.waitForTimeout(30); }
+    await page.evaluate(() => (window as unknown as { __ap: { app: { restart(): void } } }).__ap.app.restart());
+    await waitIdle(page);
+    const s = await state(page);
+    expect(s.visualCount.orphans).toBe(0);
+    expect(foodCount(s.board)).toBe(0);
   });
 
   test('restart button starts a fresh game', async ({ page, isMobile }) => {

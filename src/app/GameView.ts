@@ -139,7 +139,7 @@ export class GameView {
     const sideMat = new THREE.MeshStandardMaterial({ color: '#6e4a33', roughness: 0.95, map: makeWoodTexture(9) });
     const topMat = new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.85 });
     const glowGeo = new THREE.RingGeometry(1.06, 1.22, 40).rotateX(-Math.PI / 2);
-    const glowMat = new THREE.MeshBasicMaterial({ color: '#fff3c8', transparent: true, opacity: 0, depthWrite: false });
+    const glowMat = new THREE.MeshBasicMaterial({ color: '#d99a45', transparent: true, opacity: 0, depthWrite: false });
     for (let i = 0; i < 3; i++) {
       const c = new THREE.Mesh(coasterGeo, [sideMat, topMat, sideMat]);
       c.receiveShadow = true;

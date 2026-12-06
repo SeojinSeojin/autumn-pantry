@@ -215,9 +215,9 @@ export function createBoard(width: number, height: number): BoardModel {
   // Highlight overlays (one per cell, pooled).
   const hlTex = makeCellHighlightTexture();
   const hlGeo = new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2);
-  const validColor = new THREE.Color('#fff4cf');
+  const validColor = new THREE.Color('#8fa845'); // soft olive, not white
   const invalidColor = new THREE.Color('#e0735a');
-  const hlMat = new THREE.MeshBasicMaterial({ map: hlTex, transparent: true, depthWrite: false, opacity: 0.9, color: validColor });
+  const hlMat = new THREE.MeshBasicMaterial({ map: hlTex, transparent: true, depthWrite: false, opacity: 0.8, color: validColor });
   const highlights: THREE.Mesh[] = [];
   for (let i = 0; i < 9; i++) {
     const m = new THREE.Mesh(hlGeo, hlMat);

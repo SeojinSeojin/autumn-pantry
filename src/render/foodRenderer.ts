@@ -47,7 +47,7 @@ export class FoodRenderer {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
     this.ghostMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.7, transparent: true, opacity: 0.5, depthWrite: false,
-      emissive: new THREE.Color('#fff2d0'), emissiveIntensity: 0.25,
+      
     });
     geometries.forEach((g) => {
       const mesh = new THREE.InstancedMesh(g, this.material, CAPACITY);

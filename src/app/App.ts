@@ -127,6 +127,7 @@ export class App {
     });
     this.applySettings(this.settings, false);
     this.applyCosmetics();
+    this.view.allowIdleScripts = !this.testMode;
     this.stage.resize();
 
     this.bindInput();
@@ -395,6 +396,7 @@ export class App {
     this.persist.setSave(this.mode, null);
     this.gameOverTimer = window.setTimeout(() => {
       this.gameOverTimer = null;
+      this.view.abortScript();
       this.squirrel.sleep();
       this.audio.gameOver();
       if (newRecord) setTimeout(() => this.audio.newRecord(), 900);
@@ -438,6 +440,7 @@ export class App {
     this.tutorialStep = 0;
     this.gameOverShown = false;
     this.view.inputEnabled = true;
+    this.view.allowIdleScripts = false;
     if (this.squirrel.isSleeping) this.squirrel.wake();
     this.loadTutorialStep();
   }
@@ -481,6 +484,7 @@ export class App {
 
   private finishTutorial(startNew = true): void {
     this.tutorialStep = -1;
+    this.view.allowIdleScripts = !this.testMode;
     this.persist.setTutorialDone(true);
     this.ui.hideCoach();
     if (startNew) this.startGame(this.mode, true);
@@ -633,6 +637,9 @@ export class App {
         this.unlocked = MILESTONES.filter((m) => { const p = m.progress(this.pantry); return p.value >= p.target; }).map((m) => m.id);
         this.persist.setPantry(this.pantry); this.persist.setUnlocked(this.unlocked);
       },
+      /** Plays an idle scene now ('bury' | 'leaf'); returns false if no spot is visible. */
+      squirrelScene: (kind: 'bury' | 'leaf') => this.view.runIdleScript(kind),
+      squirrel: () => ({ scripted: this.squirrel.scripted, busy: this.squirrel.isBusy, worry: this.squirrel.worry }),
       setCosmetics: (c: Cosmetics) => { this.cosmetics = c; this.persist.setCosmetics(c); this.applyCosmetics(); },
     };
   }

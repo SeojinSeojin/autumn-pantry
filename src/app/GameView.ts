@@ -17,6 +17,7 @@ import type { AudioEngine } from '../audio/audio';
 import { bakeGeometry, loadGLB, normalizeGeometry } from '../render/assets';
 import { buildLeafGeometry, makeWoodTexture, type BoardModel } from '../render/boardModel';
 import type { Effects } from '../render/effects';
+import { componentAt } from '../core/board';
 import type { FoodItem, FoodRenderer } from '../render/foodRenderer';
 import { FOOD_COLORS } from '../render/palette';
 import type { Squirrel } from '../render/squirrel';
@@ -76,6 +77,13 @@ export class GameView {
   private mouse: { x: number; y: number } | null = null;
   /** Cursor point on the lift plane while a click-selected piece follows the mouse over the tray. */
   private hoverPoint: THREE.Vector3 | null = null;
+  /** Idle "scenes" (bury an acorn, chase a leaf) when the player is thinking; off in tests/tutorial. */
+  allowIdleScripts = true;
+  private nextScriptAt = 18 + Math.random() * 10;
+  private scriptCleanup: (() => void) | null = null;
+  private lastAlmost = -99;
+  private lastNervous = -99;
+  private wasCrowded = false;
   /** Per-item motion state while a piece is carried (velocity, wobble springs, tremble offset). */
   private carry = new Map<FoodItem, { px: number; pz: number; vx: number; vz: number; ax: number; az: number; wx: number; wz: number; jit: number; seed: number }>();
   private ghosts: FoodItem[] = [];
@@ -118,6 +126,10 @@ export class GameView {
     this.leafInst.setColorAt(0, this.leafColors[0]); // allocate instanceColor up front
     this.leafRoot.name = 'leaf-proxies';
     this.board.group.add(this.leafRoot, this.leafInst);
+    this.squirrel.onDirt = (p, k) => {
+      this.effects.puff(p, '#5e3f26', this.reducedMotion ? 3 : 6, 0.6 + k * 0.5);
+      this.audio.dig();
+    };
     // Tray coasters: tree-slice discs.
     const ringTex = this.makeRingTexture();
     const coasterGeo = new THREE.CylinderGeometry(1, 1.04, 0.16, 28);
@@ -198,8 +210,11 @@ export class GameView {
     this.gen++;
     for (const it of this.transient) this.food.remove(it);
     this.transient.clear();
+    this.abortScript();
     this.squirrel.carry(null);
     this.carryActive = false;
+    this.squirrel.worry = 0;
+    this.wasCrowded = false;
     this.game = game;
     for (const it of this.cellItems) if (it) this.food.remove(it);
     for (const slot of this.trayItems) for (const it of slot) this.food.remove(it);
@@ -782,6 +797,7 @@ export class GameView {
     for (const grp of result.collected) for (const [cx, cy] of grp.cells) collectedCells.add(cy * W + cx);
     this.rotations[slot] = 0;
     this.applyResult(result);
+    this.reactToBoard(result);
     this.events.onMove(result);
     this.emitTrayScreen();
   }
@@ -1152,6 +1168,194 @@ export class GameView {
     }
   }
 
+  // ------------------------------------------------------------------ squirrel personality
+
+  /**
+   * Near-miss reactions: "so close!" when a placement makes a group of three, a nervous glance when the
+   * tray first gets crowded, a sigh of relief when a collection clears a crowded tray. Also keeps the
+   * squirrel's persistent worry level in step with how full the tray is.
+   */
+  private reactToBoard(r: MoveResult): void {
+    if (!this.allowIdleScripts && !this.reactionsInTests) return;
+    const b = this.game.board;
+    let filled = 0;
+    for (let y = 0; y < b.height; y++) for (let x = 0; x < b.width; x++) if (b.get(x, y) !== EMPTY) filled++;
+    const fill = filled / (b.width * b.height);
+    this.squirrel.worry = THREE.MathUtils.smoothstep(fill, 0.5, 0.8);
+    const crowded = fill >= 0.66;
+    const sq = this.squirrel;
+    const free = !sq.scripted && !sq.isSleeping;
+    if (r.collected.length) {
+      const freed = r.collected.reduce((a, g) => a + g.cells.length, 0);
+      const big = freed >= 7 || r.collected.length > 1 || r.streak >= 3;
+      if (free && this.wasCrowded && freed >= 5 && !big) sq.after(1.0, () => { if (!sq.isSleeping) sq.play('relief'); });
+    } else if (free) {
+      if (crowded && !this.wasCrowded && this.time - this.lastNervous > 15) {
+        this.lastNervous = this.time;
+        sq.after(0.45, () => sq.play('nervous'));
+      } else if (this.time - this.lastAlmost > 8 && Math.random() < 0.5) {
+        for (const [x, y] of r.placed) {
+          const t = b.get(x, y);
+          if (t < 0 || t > 4) continue;
+          const comp = componentAt(b, x, y);
+          if (comp.length === 3) {
+            this.lastAlmost = this.time;
+            const c = new THREE.Vector3();
+            comp.forEach(([cx, cy]) => c.add(this.board.cellCenter(cx, cy)));
+            c.divideScalar(3);
+            sq.after(0.35, () => { sq.play('almost'); sq.lookAt(c); });
+            sq.after(1.6, () => sq.lookAt(null));
+            break;
+          }
+        }
+      }
+    }
+    this.wasCrowded = crowded;
+  }
+  /** Lets e2e tests exercise near-miss reactions without enabling idle scenes. */
+  reactionsInTests = false;
+
+  private maybeIdleScript(): void {
+    if (!this.allowIdleScripts || this.time < this.nextScriptAt) return;
+    const sq = this.squirrel;
+    if (!this.inputEnabled || this.game.gameOver || this.drag || this.selected != null || sq.isBusy || sq.isSleeping || this.tweens.length > 6) {
+      this.nextScriptAt = this.time + 3;
+      return;
+    }
+    this.nextScriptAt = this.time + 24 + Math.random() * 18;
+    this.runIdleScript(Math.random() < 0.5 ? 'bury' : 'leaf');
+  }
+
+  /** Starts an idle scene now (also a test hook). Returns false when there is no visible spot for it. */
+  runIdleScript(kind: 'bury' | 'leaf'): boolean {
+    const spot = this.pickScriptSpot();
+    if (!spot) return false;
+    if (kind === 'bury') this.buryAcorn(spot); else this.chaseLeaf(spot);
+    return true;
+  }
+
+  abortScript(): void {
+    const c = this.scriptCleanup;
+    this.scriptCleanup = null;
+    if (!c) return;
+    c();
+    this.squirrel.cancelScript();
+    this.squirrel.lookAt(null);
+    this.squirrel.goHome();
+  }
+
+  /** A patch of ground beside the squirrel's home, away from the basket and inside the view. */
+  private pickScriptSpot(): THREE.Vector3 | null {
+    const l = this.stage.layout;
+    const home = l.squirrelHome.clone().setY(-0.36);
+    const away = home.clone().setY(0).normalize();
+    const side = new THREE.Vector3(-away.z, 0, away.x);
+    const basket = l.basket.clone().setY(-0.36);
+    const cands: THREE.Vector3[] = [];
+    for (const d of [1.4, 1.1, 0.85]) for (const sgn of [1, -1]) cands.push(home.clone().addScaledVector(side, sgn * d).addScaledVector(away, 0.25));
+    cands.sort((a, b) => b.distanceTo(basket) - a.distanceTo(basket));
+    const W = innerWidth, H = innerHeight;
+    for (const c of cands) {
+      const sp = this.stage.toScreen(c.clone().setY(0.8));
+      const sp2 = this.stage.toScreen(c);
+      const inView = sp.x > 40 && sp.x < W - 40 && sp.y > 130 && sp2.y < H - 30;
+      const clear = Math.abs(c.x) > this.board.halfExtent + 0.6 || Math.abs(c.z) > this.board.halfExtent + 0.6;
+      if (inView && clear) return c;
+    }
+    return null;
+  }
+
+  /** The squirrel fetches an acorn, hops aside, digs a hole, buries it and pats the ground down. */
+  private buryAcorn(spot: THREE.Vector3): void {
+    const sq = this.squirrel, g = this.gen;
+    sq.scripted = true;
+    const acorn = this.food.create(0, sq.pawWorld());
+    acorn.scale = 0.5; acorn.shadow = false;
+    this.transient.add(acorn);
+    let alive = true;
+    const cleanup = () => {
+      if (!alive) return;
+      alive = false;
+      this.transient.delete(acorn);
+      this.food.remove(acorn);
+      sq.carry(null);
+    };
+    this.scriptCleanup = cleanup;
+    sq.carry({ update: (p) => acorn.position.copy(p) });
+    sq.play('happy');
+    sq.after(0.5, () => sq.hopTo(spot, () => {
+      if (g !== this.gen || !alive) return;
+      sq.carry(null);
+      const front = new THREE.Vector3(0, 0, 0.55).applyMatrix4(sq.root.matrixWorld).setY(-0.3);
+      const from = acorn.position.clone();
+      this.tween(0.22, 0, (k) => { acorn.position.lerpVectors(from, front, k); acorn.position.y += Math.sin(k * Math.PI) * 0.2; });
+      sq.play('dig');
+      this.audio.chirp(false);
+      this.tween(1.5, 0.35, (k) => {
+        if (!alive) return;
+        acorn.position.y = front.y - k * 0.3;
+        acorn.scale = 0.5 * (1 - k * 0.85);
+        acorn.rotY += 0.02;
+      });
+      sq.after(2.0, () => {
+        if (!alive) return;
+        cleanup();
+        this.scriptCleanup = null;
+        sq.play('pat');
+        sq.after(1.0, () => { sq.goHome(() => { sq.scripted = false; }); });
+      });
+    }));
+  }
+
+  /** A leaf drifts down nearby; the squirrel watches it, pounces, shows off its catch and lets it go. */
+  private chaseLeaf(spot: THREE.Vector3): void {
+    const sq = this.squirrel, g = this.gen;
+    sq.scripted = true;
+    const leaf = new THREE.Object3D();
+    leaf.userData.color = Math.floor(Math.random() * this.leafColors.length);
+    this.leafRoot.add(leaf);
+    let alive = true;
+    const cleanup = () => { if (!alive) return; alive = false; this.leafRoot.remove(leaf); sq.carry(null); };
+    this.scriptCleanup = cleanup;
+    const land = spot.clone().setY(-0.36);
+    const catchAt = land.clone().setY(0.55);
+    const side = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+    const start = catchAt.clone().addScaledVector(side, 1.4).setY(5.2);
+    const dur = this.reducedMotion ? 1.6 : 3.0;
+    const leap = this.reducedMotion ? 0.4 : 0.74; // crouch + leap
+    sq.play('lookAround');
+    this.tween(dur, 0, (k) => {
+      if (!alive) return;
+      const e = 1 - (1 - k) * (1 - k) * 0.4 - (1 - k) * 0.6; // slow-ish then steady
+      leaf.position.lerpVectors(start, catchAt, Math.min(1, e));
+      leaf.position.addScaledVector(side, Math.sin(k * 7.5) * 0.55 * (1 - k));
+      leaf.rotation.set(Math.sin(k * 9) * 0.9, k * 5, Math.cos(k * 7) * 0.8);
+      sq.lookAt(leaf.position);
+    });
+    sq.after(Math.max(0.2, dur - leap), () => {
+      if (g !== this.gen || !alive) return;
+      sq.pounceTo(land, () => {
+        if (!alive) return;
+        sq.carry({ update: (p) => { leaf.position.copy(p).add(new THREE.Vector3(0, 0.06, 0)); leaf.rotation.set(0.3, sq.root.rotation.y, 0.2); } });
+        this.effects.puff(land, '#fff6e6', 6, 0.9);
+        this.audio.chirp(true);
+        sq.lookAt(null);
+        sq.play('happy');
+        sq.after(1.3, () => {
+          if (!alive) return;
+          sq.carry(null);
+          const from = leaf.position.clone();
+          const wind = new THREE.Vector3(1.6, 0, -1.2);
+          this.tween(1.4, 0, (k) => {
+            leaf.position.copy(from).addScaledVector(wind, k * 3).setY(from.y + k * 2.5 + Math.sin(k * 9) * 0.25);
+            leaf.rotation.set(k * 6, k * 4, k * 5);
+          }, () => { cleanup(); if (this.scriptCleanup === cleanup) this.scriptCleanup = null; });
+          sq.goHome(() => { sq.scripted = false; });
+        });
+      });
+    });
+  }
+
   /** Copies leaf proxy transforms into the leaf InstancedMesh. */
   private syncLeaves(): void {
     const kids = this.leafRoot.children;
@@ -1192,6 +1396,7 @@ export class GameView {
 
   update(dt: number): void {
     this.time += dt;
+    this.maybeIdleScript();
     // tweens (may push new tweens in callbacks)
     const list = this.tweens;
     this.tweens = [];

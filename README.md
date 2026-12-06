@@ -26,7 +26,14 @@ more of the same food to collect them, and keep space open as autumn leaves star
 - The game ends when none of your remaining pieces fit anywhere, in any rotation. No timers.
 
 Keyboard: `1` `2` `3` pick a piece · arrows move the preview · `R` rotate · `Enter` place · `Esc` cancel ·
-`H` help.
+`H` help · `P` pantry book.
+
+### Pantry book
+
+The book button (or `P`) opens lifetime totals per food, 14 milestones with progress bars, and a Style tab.
+Milestones unlock cosmetics: tray woods (birch, walnut, cherry, golden harvest) and squirrel accessories
+(cosy scarf, acorn cap, autumn flower). Milestones pop up mid-game and are listed on the game-over card.
+No currencies, timers or purchases.
 
 ### Modes
 
@@ -51,9 +58,9 @@ npm run preview      # serve dist/ at http://127.0.0.1:4188
 
 ```bash
 npm test             # Vitest: rules, scoring, RNG/daily determinism, persistence, sharing,
-                     # asset licensing/manifest checks, balance regression guards (67 tests)
+                     # asset licensing/manifest checks, balance regression guards (75 tests)
 npx playwright install chromium
-npm run test:e2e     # Playwright on the production build, desktop + Pixel 7 touch profiles (44 tests)
+npm run test:e2e     # Playwright on the production build, desktop + Pixel 7 touch profiles (56 tests)
 npm run simulate -- --games 200            # balance simulator (random / greedy / planner)
 npm run simulate -- --sweep --games 30     # compare candidate configurations
 npm run screenshots  # regenerate docs/screenshots (needs `npm run preview` running)
@@ -113,9 +120,12 @@ docs/          BALANCE.md (simulation report), DESIGN.md, sim/ raw results, scre
 - **Quality**: Auto picks high/medium/low from device hints (coarse pointer, memory, cores) and steps down
   once if the first seconds run below ~35 FPS. Low disables shadows and particles and caps the pixel ratio.
 - **Squirrel**: the Grab3D model is a static sculpt; a skeleton is generated at runtime with computed skin
-  weights, and all behaviour is procedural (breathing, blinking, tail sway, look-at, hops with squash &
-  stretch, catching and carrying food to the basket, eating, grooming, stretching, yawning, celebrating,
-  reacting to pokes, falling asleep at game over).
+  weights, and all behaviour is procedural (breathing, blinking, tail sway, look-at, a bounding run with
+  body pitch and a streaming tail, catching and carrying food to the basket, eating, grooming, stretching,
+  yawning, celebrating, reacting to pokes, falling asleep at game over). While you think it sometimes
+  buries an acorn or pounces on a falling leaf; it says "so close!" when you make a group of three, gets
+  nervous as the tray fills, and sighs with relief when a collection clears a crowded tray. Accessories
+  are parented to its bones.
 - **Determinism**: the piece sequence depends only on the seed (separate RNG streams for pieces and
   leaves), so daily challenges are identical for everyone regardless of how they play. Game logic is
   synchronous and independent of frame rate; animations only mirror it.
@@ -134,5 +144,6 @@ fonts Fredoka and Nunito (OFL). Sounds and music are synthesised in code.
   Expect to revisit leaf growth and bundle frequency after real sessions.
 - Mobile performance was measured with device emulation on desktop hardware, not on physical phones.
 - Audio is synthesised; it is pleasant and quiet but simpler than recorded foley/music.
-- The squirrel's motion is procedural (no authored clips), so locomotion is a hop rather than a full run cycle.
+- The squirrel's motion is procedural (no authored clips) and the model has no leg bones, so its bounding run
+  is conveyed through the body, squash/stretch and tail rather than individual legs.
 - Global leaderboards, achievements and extra companions are not implemented (out of scope for v1).

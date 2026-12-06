@@ -398,6 +398,66 @@ test.describe('modes & persistence', () => {
   });
 });
 
+test.describe('pantry book & squirrel', () => {
+  const pantry = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { __ap: { pantry(): { totals: { itemsCollected: number; byType: number[] }; unlocked: string[]; cosmetics: { tray: string; accessory: string } } } }).__ap.pantry());
+
+  test('collections count towards the pantry, unlock a milestone and show it at game over', async ({ page }) => {
+    await boot(page, 'seed=PANTRY');
+    for (let i = 0; i < 80 && (await state(page)).stats.itemsCollected === 0; i++) {
+      await ap(page, 'autoMove', 'greedy');
+      await page.waitForTimeout(40);
+    }
+    const s = await state(page);
+    expect(s.stats.itemsCollected).toBeGreaterThan(0);
+    const p = await pantry(page);
+    expect(p.totals.itemsCollected).toBe(s.stats.itemsCollected);
+    expect(p.unlocked).toContain('first-harvest');
+    await expect(page.locator('.toast.milestone')).toContainText('First harvest', { timeout: 5000 });
+    await ap(page, 'forceGameOver');
+    await expect(page.locator('.go-milestones')).toContainText('First harvest', { timeout: 10_000 });
+  });
+
+  test('pantry book opens from the HUD; locked styles are disabled; choices persist', async ({ page, isMobile }) => {
+    await boot(page);
+    await page.locator(isMobile ? '.hud-left [aria-label="Pantry book"]' : '[aria-label="Pantry book (P)"]').click();
+    await expect(page.locator('.modal h2')).toHaveText('Pantry book');
+    await page.locator('[data-tab="style"]').click();
+    await expect(page.locator('[data-tray="walnut"]')).toBeDisabled();
+    await expect(page.locator('[data-acc="scarf"]')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    // unlock everything, then pick a style
+    await ap(page, 'setPantry', { itemsCollected: 2000, byType: [200, 200, 200, 200, 200], groupsCollected: 50, multiClears: 2, tripleClears: 1, biggestGroup: 9, bestStreak: 9, leavesSwept: 50, gamesPlayed: 9, dailyGames: 5 });
+    await page.keyboard.press('p');
+    await page.locator('[data-tab="milestones"]').click();
+    await expect(page.locator('.ms.done')).toHaveCount(14);
+    await page.locator('[data-tab="style"]').click();
+    await page.locator('[data-tray="walnut"]').click();
+    await page.locator('[data-acc="scarf"]').click();
+    await expect(page.locator('[data-acc="scarf"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { __ap?: unknown }).__ap);
+    expect((await pantry(page)).cosmetics).toEqual({ tray: 'walnut', accessory: 'scarf' });
+  });
+
+  test('idle scenes play through and leave nothing behind; a restart aborts them', async ({ page }) => {
+    await boot(page);
+    const sq = () => page.evaluate(() => (window as unknown as { __ap: { squirrel(): { scripted: boolean } } }).__ap.squirrel());
+    for (const kind of ['bury', 'leaf'] as const) {
+      expect(await ap<boolean>(page, 'squirrelScene', kind)).toBe(true);
+      expect((await sq()).scripted).toBe(true);
+      await expect.poll(async () => (await sq()).scripted, { timeout: 15_000 }).toBe(false);
+      expect((await state(page)).visualCount.orphans).toBe(0);
+    }
+    expect(await ap<boolean>(page, 'squirrelScene', 'bury')).toBe(true);
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as unknown as { __ap: { app: { restart(): void } } }).__ap.app.restart());
+    await page.waitForTimeout(300);
+    expect((await sq()).scripted).toBe(false);
+    expect((await state(page)).visualCount.orphans).toBe(0);
+  });
+});
+
 test('first fit helper sanity', () => {
   expect(firstFit(['..', '..'], [[0, 0], [1, 0]])).toEqual([0, 0]);
 });

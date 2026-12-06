@@ -145,6 +145,12 @@ export class AudioEngine {
     this.noise({ type: 'lowpass', freq: 420, q: 0.7, d: 0.09, gain: 0.07, when: 0.14 });
   }
 
+  /** Scratchy little dig / pat sound. */
+  dig(): void {
+    if (!this.throttle('dig', 90)) return;
+    this.noise({ type: 'bandpass', freq: 900 + Math.random() * 500, q: 1.4, d: 0.07, gain: 0.045, sweep: 0.7 });
+  }
+
   /** Milestone chime: a warm bell-like major arpeggio. */
   milestone(): void {
     if (!this.throttle('milestone', 400)) return;

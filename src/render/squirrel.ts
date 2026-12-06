@@ -34,9 +34,10 @@ const TAIL_Y = [0.045, 0.11, 0.18, 0.243];
 /** Where held food sits, in chest-bone space (model units). */
 const PAW_LOCAL = new THREE.Vector3(0, -0.005, 0.085);
 
-export type SquirrelAction = 'poke' | 'happy' | 'celebrate' | 'eat' | 'stretch' | 'yawn' | 'groom' | 'lookAround';
+export type SquirrelAction = 'poke' | 'happy' | 'celebrate' | 'eat' | 'stretch' | 'yawn' | 'groom' | 'lookAround'
+  | 'dig' | 'pat' | 'crouch' | 'almost' | 'nervous' | 'relief';
 
-interface Hop { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; height: number }
+interface Hop { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; height: number; leap?: boolean }
 
 export class Squirrel {
   readonly root = new THREE.Group();
@@ -66,6 +67,15 @@ export class Squirrel {
   reducedMotion = false;
   private time = 0;
   private busyT = 0;
+  /** 0..1: how crowded the tray is; makes idle posture a little tense (tail twitch, crouch). */
+  worry = 0;
+  /** True while GameView runs a scripted behaviour (bury, chase a leaf): no idle actions, no catching. */
+  scripted = false;
+  /** Called repeatedly while digging/patting with the ground point in front of the paws. */
+  onDirt: ((p: THREE.Vector3, strength: number) => void) | null = null;
+  private dirtT = 0;
+  private run = 0; // 0..1 smoothed locomotion amount (tail streams back, ears... er, body pitches)
+  private timers: { t: number; fn: () => void }[] = [];
 
   constructor(gltf: GLTF, heightWorld = 1.85) {
     const src = gltf.scene;
@@ -215,7 +225,7 @@ export class Squirrel {
     }
   }
 
-  get isBusy(): boolean { return this.hops.length > 0 || this.busyT > 0 || this.carried !== null; }
+  get isBusy(): boolean { return this.hops.length > 0 || this.busyT > 0 || this.carried !== null || this.scripted; }
   get isSleeping(): boolean { return this.sleeping; }
 
   lookAt(p: THREE.Vector3 | null): void {
@@ -223,16 +233,47 @@ export class Squirrel {
     else this.lookTarget = null;
   }
 
-  /** Queue hops to a destination (in ~0.6 unit hops). */
+  /**
+   * Queue bounds to a destination. Short trips are hops; longer ones become a quicker, flatter bounding
+   * run (squirrels move in bounds: body stretches in the air, nose dips on landing, tail streams back).
+   */
   hopTo(dest: THREE.Vector3, onArrive?: () => void): void {
     const start = this.hops.length ? this.hops[this.hops.length - 1].to.clone() : this.root.position.clone();
     const d = start.distanceTo(dest);
-    const n = Math.max(1, Math.round(d / 0.75));
+    const running = d > 2.2;
+    const step = running ? 1.05 : 0.75;
+    const n = Math.max(1, Math.round(d / step));
     for (let i = 0; i < n; i++) {
       const a = start.clone().lerp(dest, i / n), b = start.clone().lerp(dest, (i + 1) / n);
-      this.hops.push({ from: a, to: b, t: 0, dur: this.reducedMotion ? 0.3 : 0.28, height: this.reducedMotion ? 0.08 : 0.32 });
+      const dur = this.reducedMotion ? 0.3 : running ? 0.24 : 0.28;
+      const height = this.reducedMotion ? 0.08 : running ? 0.26 : 0.32;
+      this.hops.push({ from: a, to: b, t: 0, dur, height });
     }
     this.hopCb = onArrive ?? null;
+  }
+
+  /** Crouch, then one big leap to `dest` (catching a leaf). */
+  pounceTo(dest: THREE.Vector3, onLand?: () => void): void {
+    this.faceTowards(dest);
+    this.play('crouch');
+    this.after(this.reducedMotion ? 0.1 : 0.32, () => {
+      const from = this.root.position.clone();
+      this.hops.push({ from, to: dest.clone(), t: 0, dur: this.reducedMotion ? 0.3 : 0.42, height: this.reducedMotion ? 0.12 : 0.62, leap: true });
+      this.hopCb = onLand ?? null;
+    });
+  }
+
+  /** Runs `fn` after `sec` seconds of squirrel time (cleared by `cancelScript`). */
+  after(sec: number, fn: () => void): void { this.timers.push({ t: sec, fn }); }
+
+  /** Abort any scripted behaviour (new game, tutorial...). */
+  cancelScript(): void {
+    this.timers.length = 0;
+    this.scripted = false;
+    this.carried = null;
+    this.hops.length = 0;
+    this.hopCb = null;
+    this.action = null;
   }
 
   goHome(onArrive?: () => void): void { this.hopTo(this.home, () => { this.targetYaw = this.homeYaw; onArrive?.(); }); }
@@ -241,6 +282,7 @@ export class Squirrel {
     if (this.sleeping && kind !== 'stretch') return;
     const dur: Record<SquirrelAction, number> = {
       poke: 0.7, happy: 0.9, celebrate: 1.6, eat: 2.2, stretch: 1.8, yawn: 2.0, groom: 1.8, lookAround: 2.6,
+      dig: 2.0, pat: 0.9, crouch: 0.4, almost: 1.2, nervous: 1.5, relief: 1.5,
     };
     this.action = { kind, t: 0, dur: dur[kind] };
     if (kind === 'poke' || kind === 'happy') this.kickSquash(kind === 'poke' ? -0.22 : 0.18);
@@ -252,6 +294,13 @@ export class Squirrel {
 
   /** Attach something to the paws; the callback receives the paw world position each frame. */
   carry(target: { update: (p: THREE.Vector3) => void } | null): void { this.carried = target; }
+
+  private emitDirt(strength: number): void {
+    if (!this.onDirt) return;
+    const p = new THREE.Vector3(0, 0, 0.55).applyMatrix4(this.root.matrixWorld);
+    p.y = this.root.position.y;
+    this.onDirt(p, strength);
+  }
 
   pawWorld(out = new THREE.Vector3()): THREE.Vector3 {
     return out.copy(PAW_LOCAL).applyMatrix4(this.bones.chest.matrixWorld);
@@ -273,15 +322,24 @@ export class Squirrel {
     const t = this.time;
     const rm = this.reducedMotion ? 0.35 : 1;
     this.busyT = Math.max(0, this.busyT - dt);
+    if (this.timers.length) {
+      const due: (() => void)[] = [];
+      this.timers = this.timers.filter((tm) => { tm.t -= dt; if (tm.t <= 0) { due.push(tm.fn); return false; } return true; });
+      due.forEach((fn) => fn());
+    }
 
     // --- locomotion -------------------------------------------------------------
-    let hopLift = 0;
+    let hopLift = 0, gaitPitch = 0, gaitStretch = 0;
+    this.run = damp(this.run, this.hops.length ? 1 : 0, 6, dt);
     if (this.hops.length) {
       const h = this.hops[0];
       h.t += dt / h.dur;
       const k = Math.min(1, h.t);
       this.root.position.lerpVectors(h.from, h.to, k);
       hopLift = Math.sin(k * Math.PI) * h.height;
+      // bound: nose up on take-off, body long and flat mid-air, nose dips into the landing
+      gaitPitch = -Math.sin(k * Math.PI * 2) * (h.leap ? 0.42 : 0.26) * rm;
+      gaitStretch = Math.sin(k * Math.PI) * (h.leap ? 0.22 : 0.14) * rm;
       const d = h.to.clone().sub(h.from);
       if (d.lengthSq() > 1e-6) this.targetYaw = Math.atan2(d.x, d.z);
       if (h.t >= 1) {
@@ -301,11 +359,14 @@ export class Squirrel {
     this.squash += this.squashV * dt;
 
     // --- idle micro-behaviours ---------------------------------------------------
-    if (!this.sleeping && !this.action && !this.hops.length) {
+    if (!this.sleeping && !this.action && !this.hops.length && !this.scripted) {
       this.idleT -= dt;
       if (this.idleT <= 0) {
         const r = Math.random();
-        this.play(r < 0.3 ? 'lookAround' : r < 0.55 ? 'eat' : r < 0.75 ? 'groom' : r < 0.9 ? 'stretch' : 'yawn');
+        // a worried squirrel looks around more and naps less
+        const wr = this.worry > 0.5;
+        this.play(wr ? (r < 0.55 ? 'lookAround' : r < 0.8 ? 'nervous' : 'groom')
+          : r < 0.3 ? 'lookAround' : r < 0.55 ? 'eat' : r < 0.75 ? 'groom' : r < 0.9 ? 'stretch' : 'yawn');
         this.idleT = 6 + Math.random() * 7;
       }
     }
@@ -344,9 +405,50 @@ export class Squirrel {
         case 'yawn':
           headPitch = -0.5 * env; eyesClosed = env; bodyStretch = 0.05 * env;
           break;
+        case 'dig': {
+          // lean in, head down, fast scrabbling bob; dirt flies
+          const e2 = smooth(0, 0.12, p) * (1 - smooth(0.88, 1, p));
+          leanX = 0.62 * e2; headPitch = 0.55 * e2 + Math.sin(t * 30) * 0.06 * e2;
+          extraLift = Math.abs(Math.sin(t * 15)) * 0.04 * e2 * rm; tailFlick = 0.9 * e2;
+          this.dirtT -= dt;
+          if (this.dirtT <= 0 && e2 > 0.5) { this.dirtT = 0.16; this.emitDirt(0.9); }
+          break;
+        }
+        case 'pat': {
+          const e2 = Math.sin(Math.min(1, p) * Math.PI);
+          leanX = 0.5 * e2; headPitch = 0.4 * e2;
+          extraLift = Math.max(0, Math.sin(p * Math.PI * 4)) * 0.05 * rm;
+          if (Math.sin(p * Math.PI * 4) < -0.95 && this.dirtT <= 0) { this.dirtT = 0.2; this.emitDirt(0.45); }
+          this.dirtT -= dt;
+          break;
+        }
+        case 'crouch':
+          leanX = 0.35 * smooth(0, 0.6, p); headPitch = -0.1; tailFlick = 1.2 * env;
+          this.squash = THREE.MathUtils.lerp(this.squash, -0.2, 0.3);
+          break;
+        case 'almost':
+          // "ooh, so close!": lean towards the tray, head tilted, eager tail
+          leanX = 0.18 * env; headRoll = 0.38 * env; headPitch = 0.12 * env; tailFlick = 0.8 * env;
+          extraLift = Math.abs(Math.sin(p * Math.PI * 3)) * 0.05 * rm * env;
+          break;
+        case 'nervous':
+          // quick glances, a small crouch and a twitchy tail
+          headYawAdd = Math.sin(p * Math.PI * 5) * 0.55 * env; headPitch = -0.05 * env;
+          leanX = -0.1 * env; tailFlick = 1.4 * env;
+          this.squash = THREE.MathUtils.lerp(this.squash, -0.08 * env, 0.2);
+          break;
+        case 'relief':
+          // deep breath in... and out
+          bodyStretch = 0.1 * Math.sin(Math.min(1, p * 1.6) * Math.PI) - 0.04 * smooth(0.6, 0.9, p) * (1 - smooth(0.9, 1, p));
+          headPitch = -0.35 * Math.sin(Math.min(1, p * 1.6) * Math.PI) + 0.2 * smooth(0.6, 0.85, p) * (1 - smooth(0.9, 1, p));
+          eyesClosed = p > 0.25 && p < 0.75 ? 0.85 : 0; tailFlick = 0.4 * env;
+          break;
       }
       if (a.t >= a.dur) this.action = null;
     }
+
+    // persistent worry: slight crouch and a twitchier tail when the tray is crowded
+    if (!this.sleeping) { leanX += this.worry * 0.06; tailFlick = Math.max(tailFlick, this.worry * 0.5); }
 
     // --- sleeping ----------------------------------------------------------------
     this.sleepAmt = damp(this.sleepAmt, this.sleeping && (!this.action || this.action.kind !== 'yawn') ? 1 : 0, 2.2, dt);
@@ -384,9 +486,10 @@ export class Squirrel {
     const breath = Math.sin(t * (this.sleeping ? 1.4 : 2.1)) * (this.sleeping ? 0.025 : 0.014);
     const { hips, chest, head } = this.bones;
     const sq = THREE.MathUtils.clamp(this.squash, -0.3, 0.3);
-    this.model.scale.set(this.scale * (1 - sq * 0.5), this.scale * (1 + sq + bodyStretch), this.scale * (1 - sq * 0.5));
+    this.model.scale.set(this.scale * (1 - sq * 0.5), this.scale * (1 + sq + bodyStretch - gaitStretch * 0.4), this.scale * (1 - sq * 0.5 + gaitStretch));
     this.model.position.y = hopLift + extraLift;
     this.model.rotation.y = spin;
+    this.model.rotation.x = gaitPitch;
     hips.rotation.x = leanX * 0.4;
     chest.rotation.x = leanX * 0.6;
     chest.scale.setScalar(1 + breath);
@@ -394,9 +497,12 @@ export class Squirrel {
     // tail: lagged sway + curl, livelier when happy
     const sway = (0.12 + tailFlick * 0.25) * (this.sleeping ? 0.3 : 1) * rm;
     const sp = 1.6 + tailFlick * 5;
+    const run = this.run * rm;
     this.tail.forEach((b, i) => {
-      b.rotation.z = Math.sin(t * sp - i * 0.7) * sway * (0.4 + i * 0.25);
-      b.rotation.x = -0.04 * i + Math.sin(t * sp * 0.6 - i * 0.6) * 0.05 * rm - this.sleepAmt * 0.12 * (i === 0 ? 1 : 0.4);
+      b.rotation.z = Math.sin(t * sp - i * 0.7) * sway * (0.4 + i * 0.25) * (1 - run * 0.6);
+      b.rotation.x = -0.04 * i + Math.sin(t * sp * 0.6 - i * 0.6) * 0.05 * rm - this.sleepAmt * 0.12 * (i === 0 ? 1 : 0.4)
+        // while bounding the tail streams out behind and ripples
+        - run * (0.32 + i * 0.1) + Math.sin(t * 16 - i * 1.1) * 0.14 * run;
     });
 
     this.root.updateMatrixWorld(true);

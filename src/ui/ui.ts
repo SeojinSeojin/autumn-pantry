@@ -294,7 +294,7 @@ export class UI {
         <button class="btn" data-act="restart">${ICONS.restart} Restart</button>
       </div>
       <div class="btn-row"><button class="btn primary big" data-act="resume">${ICONS.play} Resume</button></div>
-      <p class="small-print">Made with free & open assets — <a href="./ASSET_CREDITS.md" target="_blank" rel="noopener">credits</a>.<span class="kbd-only"><br>Shortcuts: <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> pick · <span class="kbd">R</span> rotate · arrows move · <span class="kbd">Enter</span> place · <span class="kbd">Esc</span> cancel</span></p>
+      <p class="small-print">Made with free & open assets — <a href="./ASSET_CREDITS.md" target="_blank" rel="noopener">credits</a>.<span class="kbd-only"><br>Shortcuts: <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> pick · <span class="kbd">R</span> rotate · arrows move · <span class="kbd">Enter</span> place · <span class="kbd">Esc</span> cancel · <span class="kbd">P</span> pantry</span></p>
     `);
     const cur: Settings = { ...s };
     this.modal.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {

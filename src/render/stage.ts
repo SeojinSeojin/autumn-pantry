@@ -140,7 +140,7 @@ export class Stage {
   /** Fixed-direction camera that fits the gameplay focus box into the safe viewport. */
   private fitCamera(w: number, h: number): void {
     const portrait = this.layout.mode === 'portrait';
-    const pitch = THREE.MathUtils.degToRad(portrait ? 54 : 44);
+    const pitch = THREE.MathUtils.degToRad(portrait ? 62 : 53);
     const yaw = 0;
     this.camera.fov = portrait ? 30 : 28;
     this.camera.aspect = w / h;

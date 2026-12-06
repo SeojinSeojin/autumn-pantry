@@ -131,6 +131,8 @@ export function buildLeafGeometry(size = 0.8): THREE.BufferGeometry {
 
 export interface BoardModel {
   group: THREE.Group;
+  /** Soft shadow on the ground under the tray. Kept out of `group` so it stays put while the tray trembles. */
+  groundShadow: THREE.Mesh;
   width: number;
   height: number;
   cellCenter(x: number, y: number, out?: THREE.Vector3): THREE.Vector3;
@@ -210,7 +212,6 @@ export function createBoard(width: number, height: number): BoardModel {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = -0.355;
   shadow.renderOrder = -1;
-  group.add(shadow);
 
   // Highlight overlays (one per cell, pooled).
   const hlTex = makeCellHighlightTexture();
@@ -242,7 +243,7 @@ export function createBoard(width: number, height: number): BoardModel {
 
   const v = new THREE.Vector3();
   const model: BoardModel = {
-    group, width, height,
+    group, groundShadow: shadow, width, height,
     frameTopY: railTop,
     halfExtent: Math.max(W, D) / 2,
     cellCenter(x, y, out = new THREE.Vector3()) {

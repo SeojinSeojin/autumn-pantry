@@ -101,7 +101,7 @@ export class App {
       this.env = env;
       this.stage.scene.add(env.group);
       this.board = createBoard(7, 7);
-      this.stage.scene.add(this.board.group);
+      this.stage.scene.add(this.board.group, this.board.groundShadow);
       this.stage.setBoardHalf(this.board.halfExtent);
       this.food = new FoodRenderer(protos.geometries);
       this.stage.scene.add(this.food.group);
@@ -639,6 +639,7 @@ export class App {
       },
       /** Plays an idle scene now ('bury' | 'leaf'); returns false if no spot is visible. */
       squirrelScene: (kind: 'bury' | 'leaf') => this.view.runIdleScript(kind),
+      shakeTray: () => this.view.kickTray([[0, 0], [1, 0], [0, 1], [1, 1]]),
       tray: () => { const g = this.board.group; return { rx: g.rotation.x, rz: g.rotation.z, y: g.position.y, x: g.position.x }; },
       squirrel: () => ({ scripted: this.squirrel.scripted, busy: this.squirrel.isBusy, worry: this.squirrel.worry }),
       setCosmetics: (c: Cosmetics) => { this.cosmetics = c; this.persist.setCosmetics(c); this.applyCosmetics(); },

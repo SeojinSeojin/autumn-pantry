@@ -825,7 +825,7 @@ export class GameView {
    * The thump makes the tray tremble: it dips on the side the piece hit, rocks back and forth a couple of
    * times and buzzes briefly. Bigger pieces hit harder; reduced motion keeps it to a faint nudge.
    */
-  private kickTray(cells: readonly (readonly [number, number])[]): void {
+  kickTray(cells: readonly (readonly [number, number])[]): void {
     const c = new THREE.Vector3();
     cells.forEach(([x, y]) => c.add(this.board.cellCenter(x, y)));
     c.divideScalar(Math.max(1, cells.length));
@@ -902,6 +902,8 @@ export class GameView {
       const happy = linked.has(idx) && collected.size === 0;
       const h = happy ? 0.16 : 0.05 / d;
       const delay = happy ? 0.04 : d * 0.035;
+      const at = this.board.cellCenter(idx % W, Math.floor(idx / W));
+      if (happy) this.tween(0.01, delay, () => {}, () => { if (g === this.gen) this.effects.burst(at, FOOD_COLORS[it.type], 5, 0.5); });
       const tilt = happy ? 0 : (Math.random() - 0.5) * 0.12;
       this.tween(happy ? 0.34 : 0.24, delay, (k) => {
         if (g !== this.gen || this.cellItems[idx] !== it || this.transient.has(it)) return;

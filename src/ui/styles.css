@@ -70,6 +70,8 @@ button { font: inherit; color: inherit; }
 }
 .hud > * { pointer-events: auto; }
 
+.hud-left { justify-self: start; display: flex; gap: 6px; align-items: start; min-width: 0; }
+.hud .show-sm { display: none; }
 .brand {
   justify-self: start;
   display: flex;
@@ -287,6 +289,7 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
   .icon-btn { width: 44px; height: 44px; border-radius: 13px; }
   .hud-actions { gap: 6px; }
   .hud-actions .hide-sm { display: none; }
+  .hud .show-sm { display: grid; }
   .popup { font-size: 22px; }
   .popup.big { font-size: 28px; }
 }
@@ -298,3 +301,44 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 }
 .reduced-motion .popup { animation-duration: 0.9s; }
 .reduced-motion .loading-inner .brand-logo { animation: none; }
+
+/* ---------------------------------------------------------------- pantry book */
+.tabs { display: flex; width: 100%; margin: 0 0 12px; }
+.tabs button { flex: 1; }
+.tab-body { min-height: 260px; }
+.pantry-foods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 6px; }
+.pf { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px; border-radius: 12px; background: rgba(255, 255, 255, 0.45); border: 1.5px solid var(--edge); }
+.pf svg { width: 34px; height: 34px; }
+.pf b { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18px; font-variant-numeric: tabular-nums; }
+.pf span { font-size: 10.5px; font-weight: 700; color: var(--ink-soft); }
+.stats.three { grid-template-columns: 1fr 1fr 1fr; }
+.ms-list { display: grid; gap: 8px; max-height: min(52vh, 420px); overflow: auto; padding-right: 2px; }
+.ms { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.4); border: 1.5px solid var(--edge); }
+.ms.done { background: rgba(232, 189, 79, 0.18); border-color: #d9b25a; }
+.ms-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(74, 48, 34, 0.08); }
+.ms-icon svg { width: 20px; height: 20px; stroke: var(--ink-soft); }
+.ms.done .ms-icon { background: var(--golden); }
+.ms.done .ms-icon svg { stroke: #4a3022; }
+.ms-title { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 16px; }
+.ms-desc { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.ms-bar { height: 7px; border-radius: 99px; background: rgba(74, 48, 34, 0.1); margin-top: 6px; overflow: hidden; }
+.ms-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--sage), #b9c47e); }
+.ms-num { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ms-reward { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 800; background: rgba(74, 48, 34, 0.08); color: var(--ink-soft); }
+.ms-reward.got { background: var(--golden); color: #4a3022; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.swatch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 12px; border: 2px solid var(--edge); background: rgba(255, 255, 255, 0.45); cursor: pointer; font: inherit; color: var(--ink); }
+.swatch i { width: 40px; height: 28px; border-radius: 8px; border: 2px solid rgba(74, 48, 34, 0.35); background-image: repeating-linear-gradient(90deg, rgba(0,0,0,0.06) 0 2px, transparent 2px 9px); background-blend-mode: multiply; }
+.swatch.acc svg { width: 40px; height: 40px; }
+.swatch span { font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.15; }
+.swatch.sel { border-color: var(--terracotta); box-shadow: 0 0 0 2px rgba(201, 97, 70, 0.25); background: #fff8ea; }
+.swatch:disabled { cursor: not-allowed; opacity: 0.55; }
+.swatch em { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; }
+.swatch em svg, .swatch.acc em svg { width: 18px; height: 18px; stroke: var(--ink-soft); }
+.go-milestones { margin-top: 10px; }
+.go-ms { display: flex; align-items: center; gap: 8px; padding: 6px 10px; margin-top: 6px; border-radius: 12px; background: rgba(232, 189, 79, 0.2); border: 1.5px solid #d9b25a; font-size: 14px; }
+.go-ms svg { width: 20px; height: 20px; flex: none; }
+.toast-ms { display: flex; align-items: center; gap: 10px; text-align: left; }
+.toast-ms svg { width: 26px; height: 26px; flex: none; }
+.toast-ms small { font-weight: 600; color: var(--ink-soft); }
+.toast.milestone { border-color: #d9b25a; background: #fff6dc; }

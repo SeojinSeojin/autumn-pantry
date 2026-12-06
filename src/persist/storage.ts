@@ -4,6 +4,7 @@
  * memory (e.g. private mode or blocked storage) without throwing.
  */
 import type { SerializedGame } from '../core/game';
+import { normalizeTotals, type AccessoryId, type PantryTotals, type TrayStyleId } from '../meta/pantry';
 
 export interface KV {
   getItem(k: string): string | null;
@@ -27,6 +28,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = { sfx: 0.8, music: 0.45, ambience: 0.5, quality: 'auto', reducedMotion: 'auto' };
+
+export interface Cosmetics { tray: TrayStyleId; accessory: AccessoryId }
 
 export interface DailyRecord { best: number; attempts: number; lastScore: number }
 
@@ -110,4 +113,12 @@ export class Persistence {
     this.write('stats', n);
     return n;
   }
+
+  // ---- Pantry book
+  getPantry(): PantryTotals { return normalizeTotals(this.read<Partial<PantryTotals> | null>('pantry', null)); }
+  setPantry(t: PantryTotals): void { this.write('pantry', t); }
+  getUnlocked(): string[] { const v = this.read<unknown>('pantry.unlocked', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
+  setUnlocked(ids: string[]): void { this.write('pantry.unlocked', ids); }
+  getCosmetics(): Cosmetics { return { tray: 'honey', accessory: 'none', ...this.read<Partial<Cosmetics>>('pantry.cosmetics', {}) }; }
+  setCosmetics(c: Cosmetics): void { this.write('pantry.cosmetics', c); }
 }

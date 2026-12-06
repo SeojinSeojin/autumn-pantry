@@ -412,8 +412,112 @@ export class Squirrel {
     }
   }
 
+  // ------------------------------------------------------------------ accessories
+
+  private accessory: THREE.Object3D | null = null;
+  private accessoryId = 'none';
+
+  /**
+   * Cosmetic accessories (unlocked in the Pantry book), built from primitives and parented to bones so
+   * they follow every animation. Dimensions are in model units, fitted to the measured head/neck.
+   */
+  setAccessory(id: 'none' | 'scarf' | 'acornCap' | 'flower'): void {
+    if (id === this.accessoryId) return;
+    this.accessoryId = id;
+    if (this.accessory) {
+      this.accessory.parent?.remove(this.accessory);
+      this.accessory.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+      this.accessory = null;
+    }
+    if (id === 'none') return;
+    const g = new THREE.Group();
+    const mat = (color: string, map?: THREE.Texture) => new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.85 });
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; g.add(mesh); return mesh; };
+    if (id === 'scarf') {
+      const stripes = stripeTexture(['#c4553a', '#c4553a', '#e9c27a', '#c4553a', '#c4553a', '#7a8a52']);
+      const ring = add(new THREE.TorusGeometry(1, 0.28, 10, 28), mat('#ffffff', stripes));
+      ring.scale.set(0.05, 0.052, 0.064);
+      ring.rotation.x = Math.PI / 2 + 0.22;
+      ring.position.set(0, 0.112, 0.022);
+      const tailGeo = new THREE.BoxGeometry(0.028, 0.06, 0.012, 1, 3, 1);
+      tailGeo.translate(0, -0.03, 0);
+      const tail = add(tailGeo, mat('#ffffff', stripes));
+      tail.position.set(0.024, 0.108, 0.078);
+      tail.rotation.set(0.35, 0, -0.18);
+      g.position.sub(J.chest); // authored in model space -> chest-bone space
+      this.bones.chest.add(g);
+    } else if (id === 'acornCap') {
+      const capGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+      const cap = add(capGeo, mat('#ffffff', capTexture()));
+      cap.scale.set(0.034, 0.022, 0.034);
+      const brim = add(new THREE.TorusGeometry(1, 0.12, 6, 24), mat('#7a4a2a'));
+      brim.scale.set(0.034, 0.034, 0.034);
+      brim.rotation.x = Math.PI / 2;
+      const stem = add(new THREE.CylinderGeometry(0.0035, 0.005, 0.016, 8), mat('#5c381e'));
+      stem.position.set(0.002, 0.026, 0);
+      stem.rotation.z = -0.4;
+      g.position.set(0.004, 0.226, 0.048);
+      g.rotation.set(0.28, 0, -0.2);
+      g.scale.setScalar(0.95);
+      g.position.sub(J.head);
+      this.bones.head.add(g);
+    } else if (id === 'flower') {
+      const petalMat = mat('#e8913a');
+      const petalGeo = new THREE.SphereGeometry(1, 10, 8);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const p = add(petalGeo, petalMat);
+        p.scale.set(0.016, 0.006, 0.009);
+        p.position.set(Math.cos(a) * 0.016, 0, Math.sin(a) * 0.016);
+        p.rotation.y = -a;
+      }
+      const center = add(new THREE.SphereGeometry(0.009, 10, 8), mat('#6b3a1e'));
+      center.position.y = 0.003;
+      const leaf = add(new THREE.SphereGeometry(1, 8, 6), mat('#7d8c4e'));
+      leaf.scale.set(0.017, 0.004, 0.008);
+      leaf.position.set(-0.018, -0.004, 0.016);
+      leaf.rotation.y = 0.8;
+      g.position.set(0.05, 0.207, 0.05);
+      g.rotation.set(1.05, 0, -0.55); // tucked beside the right ear, face turned forward
+      g.position.sub(J.head);
+      this.bones.head.add(g);
+    }
+    this.accessory = g;
+  }
+
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
+}
+
+function stripeTexture(colors: string[]): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 8;
+  const x = c.getContext('2d')!;
+  const w = c.width / colors.length;
+  colors.forEach((col, i) => { x.fillStyle = col; x.fillRect(i * w, 0, w + 1, c.height); });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 1);
+  return t;
+}
+
+function capTexture(): THREE.CanvasTexture {
+  // crosshatched acorn-cap scales
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#8a5631'; x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#5f3a1f'; x.lineWidth = 3;
+  for (let i = -64; i < 128; i += 12) {
+    x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.stroke();
+    x.beginPath(); x.moveTo(i + 64, 0); x.lineTo(i, 64); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 1.5);
+  return t;
 }

@@ -23,6 +23,11 @@ import { greedyStrategy, plannerStrategy, randomStrategy } from '../sim/strategi
 import { GameView, LIFT, touchOffset } from './GameView';
 import { pieceCells, shapeBounds } from '../core/pieces';
 import { TUTORIAL_STEPS, makeTutorialGame } from './tutorial';
+import {
+  MILESTONES, TRAY_STYLES, applyGameEnd, applyMove, availableCosmetics, newlyCompleted, normalizeTotals,
+  type Milestone, type PantryTotals,
+} from '../meta/pantry';
+import type { Cosmetics } from '../persist/storage';
 
 const SQUIRREL_ASSET = 'characters/squirrel.glb';
 
@@ -53,6 +58,12 @@ export class App {
   private lastInputAt = performance.now();
   readonly testMode = new URLSearchParams(location.search).has('test');
   private botRng = new Rng('test-bot');
+  // Pantry book
+  private pantry: PantryTotals = this.persist.getPantry();
+  private unlocked: string[] = this.persist.getUnlocked();
+  private cosmetics: Cosmetics = this.persist.getCosmetics();
+  /** Milestones completed during the current game (listed on the game-over card). */
+  private gameMilestones: Milestone[] = [];
 
   async start(): Promise<void> {
     this.ui = new UI({
@@ -65,6 +76,7 @@ export class App {
       onShare: () => void this.share(),
       onPlayAgain: () => this.restart(),
       onUiSound: () => { this.audio.unlock(); this.audio.uiClick(); },
+      onPantry: () => this.openPantry(),
     });
     this.ui.bindSettingsButton(() => this.ui.openSettings(this.settings, this.mode));
 
@@ -114,6 +126,7 @@ export class App {
       onSelection: () => this.view && this.view.emitTrayScreen(),
     });
     this.applySettings(this.settings, false);
+    this.applyCosmetics();
     this.stage.resize();
 
     this.bindInput();
@@ -228,6 +241,7 @@ export class App {
   /** Starts (or resumes) a game in `mode`. */
   private startGame(mode: GameMode, allowResume: boolean, seedCode?: string): void {
     this.cancelGameOver();
+    this.gameMilestones = [];
     this.tutorialStep = -1;
     this.ui.hideCoach();
     this.mode = mode;
@@ -298,6 +312,42 @@ export class App {
     this.ui.toast(m === 'daily' ? `Daily challenge · ${this.dateKey} — same pieces for everyone` : 'Classic mode');
   }
 
+  // ------------------------------------------------------------------ pantry book
+
+  /** Saves new totals and announces milestones they complete (toast mid-game; listed at game over). */
+  private recordPantry(next: PantryTotals, toast: boolean): void {
+    this.pantry = next;
+    this.persist.setPantry(next);
+    const fresh = newlyCompleted(next, this.unlocked);
+    if (!fresh.length) return;
+    this.unlocked = [...this.unlocked, ...fresh.map((m) => m.id)];
+    this.persist.setUnlocked(this.unlocked);
+    this.gameMilestones.push(...fresh);
+    if (toast) {
+      fresh.forEach((m, i) => setTimeout(() => { this.ui.milestoneToast(m); this.audio.milestone(); }, 900 + i * 3400));
+    }
+  }
+
+  private openPantry(): void {
+    if (this.tutorialStep >= 0) return;
+    this.ui.openPantry({ totals: this.pantry, unlocked: this.unlocked, cosmetics: { ...this.cosmetics } }, (c) => {
+      this.cosmetics = c;
+      this.persist.setCosmetics(c);
+      this.applyCosmetics();
+      if (c.accessory !== 'none') this.squirrel.play('happy');
+    });
+  }
+
+  /** Applies the chosen tray style / accessory (falls back to defaults if a choice is no longer unlocked). */
+  private applyCosmetics(): void {
+    const avail = availableCosmetics(this.unlocked);
+    const tray = avail.trays.has(this.cosmetics.tray) ? this.cosmetics.tray : 'honey';
+    const accessory = avail.accessories.has(this.cosmetics.accessory) ? this.cosmetics.accessory : 'none';
+    const st = TRAY_STYLES.find((t) => t.id === tray)!;
+    this.board.setTrayStyle(st.wood, st.lift);
+    this.squirrel.setAccessory(accessory);
+  }
+
   private persistGame(): void {
     if (this.tutorialStep >= 0 || !this.game) return;
     this.persist.setSave(this.mode, this.game.gameOver ? null : this.game.serialize());
@@ -316,6 +366,7 @@ export class App {
     if (r.dealt) this.applySeason(this.game.round);
     if (r.collected.length) this.ui.announce(`Collected ${r.collected.reduce((a, g) => a + g.cells.length, 0)} items. Score ${this.game.score}.`);
     if (this.tutorialStep >= 0) { this.onTutorialMove(r); return; }
+    this.recordPantry(applyMove(this.pantry, r, this.game.streak), true);
     this.persistGame();
     if (r.gameOver) this.handleGameOver(r.collected.length ? 1400 : 1000);
   }
@@ -339,6 +390,8 @@ export class App {
     } else newRecord = this.persist.submitClassic(g.score);
     newRecord = newRecord && g.score > 0;
     this.persist.addGameToStats(g.stats.itemsCollected, g.stats.longestStreak, g.stats.largestGroup);
+    this.recordPantry(applyGameEnd(this.pantry, g.stats, g.score, this.mode), false);
+    const milestones = this.gameMilestones.slice();
     this.persist.setSave(this.mode, null);
     this.gameOverTimer = window.setTimeout(() => {
       this.gameOverTimer = null;
@@ -347,7 +400,7 @@ export class App {
       if (newRecord) setTimeout(() => this.audio.newRecord(), 900);
       this.ui.openGameOver({
         mode: this.mode, score: g.score, best: prevBest, newRecord, stats: g.stats,
-        dateKey: this.dateKey, seed: this.seedCode, attempts,
+        dateKey: this.dateKey, seed: this.seedCode, attempts, milestones,
       });
       this.ui.setScore(g.score, this.bestFor(), false);
     }, delay);
@@ -487,6 +540,7 @@ export class App {
       else if (k === 'arrowdown') { e.preventDefault(); this.view.keyMove(0, 1); }
       else if (k === 'enter' || k === ' ') { e.preventDefault(); this.view.keyConfirm(); }
       else if (k === 'h' || k === '?') this.ui.openHelp();
+      else if (k === 'p') this.openPantry();
     });
   }
 
@@ -572,6 +626,14 @@ export class App {
         return s.choose(this.game, this.botRng);
       },
       rotate: (slot: number) => this.view.rotate(slot),
+      pantry: () => ({ totals: this.pantry, unlocked: this.unlocked.slice(), cosmetics: { ...this.cosmetics } }),
+      /** Test helper: replace lifetime totals (unlocks follow), e.g. to preview cosmetics. */
+      setPantry: (t: Partial<PantryTotals>) => {
+        this.pantry = normalizeTotals(t);
+        this.unlocked = MILESTONES.filter((m) => { const p = m.progress(this.pantry); return p.value >= p.target; }).map((m) => m.id);
+        this.persist.setPantry(this.pantry); this.persist.setUnlocked(this.unlocked);
+      },
+      setCosmetics: (c: Cosmetics) => { this.cosmetics = c; this.persist.setCosmetics(c); this.applyCosmetics(); },
     };
   }
 }

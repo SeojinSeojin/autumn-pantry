@@ -4,7 +4,11 @@
  * Purely presentational: all actions are reported through callbacks.
  */
 import type { GameMode, GameStats } from '../core/game';
-import type { Settings } from '../persist/storage';
+import type { Cosmetics, Settings } from '../persist/storage';
+import {
+  ACCESSORIES, MILESTONES, TRAY_STYLES, availableCosmetics, isDone, rewardName, unlockedBy,
+  type Milestone, type PantryTotals,
+} from '../meta/pantry';
 import { FOOD_SVG, ICONS, LOGO, gridIllustration } from './icons';
 
 export interface UIHandlers {
@@ -17,6 +21,7 @@ export interface UIHandlers {
   onShare(): void;
   onPlayAgain(): void;
   onUiSound(): void;
+  onPantry(): void;
 }
 
 export interface GameOverInfo {
@@ -28,7 +33,19 @@ export interface GameOverInfo {
   dateKey: string;
   seed: string;
   attempts?: number;
+  /** Milestones completed during this game. */
+  milestones?: Milestone[];
 }
+
+export interface PantryView { totals: PantryTotals; unlocked: string[]; cosmetics: Cosmetics }
+
+const FOOD_NAMES = ['Acorns', 'Chestnuts', 'Mushrooms', 'Pinecones', 'Berries'];
+const ACCESSORY_SVG: Record<string, string> = {
+  none: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" fill="none" stroke="#a08670" stroke-width="2.4" stroke-dasharray="4 4"/></svg>',
+  scarf: '<svg viewBox="0 0 40 40"><path d="M8 15c8 5 16 5 24 0l1 6c-8 5-18 5-26 0Z" fill="#c4553a" stroke="#7a2e1e" stroke-width="1.6"/><path d="M24 19l3 14-6 1-1-14" fill="#c4553a" stroke="#7a2e1e" stroke-width="1.6"/><path d="M14 18.5v4M20 19.5v4" stroke="#e9c27a" stroke-width="2"/></svg>',
+  acornCap: '<svg viewBox="0 0 40 40"><path d="M7 25c0-8 6-13 13-13s13 5 13 13Z" fill="#8a5631" stroke="#5c381e" stroke-width="1.8"/><path d="M11 20l18 0M9 24h22M14 16h12" stroke="#5f3a1f" stroke-width="1.4"/><path d="M20 12c0-3 1.5-5 4-6" stroke="#5c381e" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>',
+  flower: '<svg viewBox="0 0 40 40">' + [0, 60, 120, 180, 240, 300].map((a) => `<ellipse cx="20" cy="11" rx="4.5" ry="7" fill="#e8913a" stroke="#a75a1c" stroke-width="1.2" transform="rotate(${a} 20 20)"/>`).join('') + '<circle cx="20" cy="20" r="4.5" fill="#6b3a1e"/></svg>',
+};
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -124,12 +141,20 @@ export class UI {
     this.seg.innerHTML = `<button data-mode="classic" aria-pressed="true">Classic</button><button data-mode="daily" aria-pressed="false">Daily</button>`;
     this.seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.h.onUiSound(); this.h.onMode(b.dataset.mode as GameMode); }));
     const help = this.iconButton(ICONS.help, 'How to play (H)', () => this.openHelp());
+    const pantry = this.iconButton(ICONS.book, 'Pantry book (P)', () => this.h.onPantry());
+    pantry.dataset.role = 'pantry';
+    pantry.classList.add('hide-sm');
+    // on phones the right side is full, so the pantry button sits next to the logo instead
+    const pantrySm = this.iconButton(ICONS.book, 'Pantry book', () => this.h.onPantry());
+    pantrySm.classList.add('show-sm');
+    const left = el('div', 'hud-left');
+    left.append(brand, pantrySm);
     const settings = this.iconButton(ICONS.settings, 'Settings', () => this.h.onModalOpen(true) /* replaced by App */);
     settings.dataset.role = 'settings';
     const restart = this.iconButton(ICONS.restart, 'Restart', () => this.h.onRestart());
     restart.classList.add('hide-sm');
-    actions.append(this.seg, help, settings, restart);
-    hud.append(brand, score, actions);
+    actions.append(this.seg, pantry, help, settings, restart);
+    hud.append(left, score, actions);
     this.root.appendChild(hud);
   }
 
@@ -208,6 +233,7 @@ export class UI {
   }
 
   toast(text: string): void {
+    this.toastEl.classList.remove('milestone');
     this.toastEl.textContent = text;
     this.toastEl.classList.add('show');
     clearTimeout((this.toastEl as unknown as { _t?: number })._t);
@@ -328,6 +354,7 @@ export class UI {
         <div class="stat"><b>${info.stats.longestStreak}</b><span>Longest streak</span></div>
         <div class="stat"><b>${info.stats.rounds}</b><span>Rounds</span></div>
       </div>
+      ${info.milestones?.length ? `<div class="go-milestones"><div class="section-title">New in your pantry book</div>${info.milestones.map((m) => `<div class="go-ms">${ICONS.spark}<span><b>${m.title}</b>${m.reward ? ` · unlocked ${rewardName(m.reward)}` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="btn-row"><button class="btn primary big" data-act="again">${ICONS.restart} Play again</button></div>
       <div class="btn-row">
         <button class="btn" data-act="share">${ICONS.share} Share</button>
@@ -339,6 +366,85 @@ export class UI {
     this.modal.querySelector('[data-act=share]')!.addEventListener('click', () => { this.h.onUiSound(); this.h.onShare(); });
     this.modal.querySelector('[data-act=classic]')?.addEventListener('click', () => { this.h.onUiSound(); this.closeModal(); this.h.onMode('classic'); });
     this.modal.querySelector('[data-act=daily]')?.addEventListener('click', () => { this.h.onUiSound(); this.closeModal(); this.h.onMode('daily'); });
+  }
+
+  // ------------------------------------------------------------------ pantry book
+
+  openPantry(v: PantryView, onCosmetics: (c: Cosmetics) => void, tab: 'pantry' | 'milestones' | 'style' = 'pantry'): void {
+    const t = v.totals;
+    const avail = availableCosmetics(v.unlocked);
+    const done = MILESTONES.filter((m) => v.unlocked.includes(m.id) || isDone(m, t)).length;
+    const pantryTab = `
+      <div class="pantry-foods">${FOOD_NAMES.map((n, i) => `<div class="pf">${FOOD_SVG[i]}<b>${fmt(t.byType[i])}</b><span>${n}</span></div>`).join('')}</div>
+      <div class="stats">
+        <div class="stat"><b>${fmt(t.itemsCollected)}</b><span>Treats stored</span></div>
+        <div class="stat"><b>${fmt(t.gamesPlayed)}</b><span>Games finished</span></div>
+        <div class="stat"><b>${t.biggestGroup}</b><span>Biggest haul</span></div>
+        <div class="stat"><b>${t.bestStreak}</b><span>Best streak</span></div>
+        <div class="stat"><b>${fmt(t.leavesSwept)}</b><span>Leaves swept</span></div>
+        <div class="stat"><b>${fmt(t.multiClears)}</b><span>Double hauls</span></div>
+      </div>`;
+    const msTab = `<div class="ms-list">${MILESTONES.map((m) => {
+      const p = m.progress(t);
+      const ok = v.unlocked.includes(m.id) || p.value >= p.target;
+      const pct = Math.round((p.value / p.target) * 100);
+      return `<div class="ms ${ok ? 'done' : ''}">
+        <div class="ms-icon">${ok ? ICONS.check : ICONS.spark}</div>
+        <div class="ms-body"><div class="ms-title">${m.title}</div><div class="ms-desc">${m.description}</div>
+          ${ok ? '' : `<div class="ms-bar"><i style="width:${pct}%"></i></div><div class="ms-num">${fmt(p.value)} / ${fmt(p.target)}</div>`}
+          ${m.reward ? `<div class="ms-reward ${ok ? 'got' : ''}">${ok ? 'Unlocked' : 'Unlocks'}: ${rewardName(m.reward)}</div>` : ''}
+        </div></div>`;
+    }).join('')}</div>`;
+    const styleTab = `
+      <div class="section-title">Tray</div>
+      <div class="swatches">${TRAY_STYLES.map((st) => {
+        const on = avail.trays.has(st.id), sel = v.cosmetics.tray === st.id;
+        const hint = on ? st.name : `${st.name} · ${unlockedBy('tray', st.id)?.title ?? ''}`;
+        return `<button class="swatch ${sel ? 'sel' : ''}" data-tray="${st.id}" ${on ? '' : 'disabled'} title="${hint}" aria-label="${hint}" aria-pressed="${sel}">
+          <i style="background:${st.swatch}"></i>${on ? '' : `<em>${ICONS.lock}</em>`}<span>${st.name}</span></button>`;
+      }).join('')}</div>
+      <div class="section-title">Squirrel</div>
+      <div class="swatches">${ACCESSORIES.map((a) => {
+        const on = avail.accessories.has(a.id), sel = v.cosmetics.accessory === a.id;
+        const hint = on ? a.name : `${a.name} · ${unlockedBy('accessory', a.id)?.title ?? ''}`;
+        return `<button class="swatch acc ${sel ? 'sel' : ''}" data-acc="${a.id}" ${on ? '' : 'disabled'} title="${hint}" aria-label="${hint}" aria-pressed="${sel}">
+          ${ACCESSORY_SVG[a.id]}${on ? '' : `<em>${ICONS.lock}</em>`}<span>${a.name}</span></button>`;
+      }).join('')}</div>
+      <p class="small-print">Complete milestones to unlock more.</p>`;
+    this.open('pantry', `
+      <h2>Pantry book</h2>
+      <p class="sub">${done} of ${MILESTONES.length} milestones</p>
+      <div class="seg tabs" role="tablist">
+        <button data-tab="pantry" aria-pressed="${tab === 'pantry'}">Pantry</button>
+        <button data-tab="milestones" aria-pressed="${tab === 'milestones'}">Milestones</button>
+        <button data-tab="style" aria-pressed="${tab === 'style'}">Style</button>
+      </div>
+      <div class="tab-body">${tab === 'pantry' ? pantryTab : tab === 'milestones' ? msTab : styleTab}</div>
+    `);
+    this.modal.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      this.h.onUiSound();
+      this.openPantry(v, onCosmetics, b.dataset.tab as 'pantry' | 'milestones' | 'style');
+    }));
+    this.modal.querySelectorAll<HTMLButtonElement>('[data-tray]').forEach((b) => b.addEventListener('click', () => {
+      this.h.onUiSound();
+      v.cosmetics = { ...v.cosmetics, tray: b.dataset.tray as Cosmetics['tray'] };
+      onCosmetics(v.cosmetics);
+      this.openPantry(v, onCosmetics, 'style');
+    }));
+    this.modal.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => b.addEventListener('click', () => {
+      this.h.onUiSound();
+      v.cosmetics = { ...v.cosmetics, accessory: b.dataset.acc as Cosmetics['accessory'] };
+      onCosmetics(v.cosmetics);
+      this.openPantry(v, onCosmetics, 'style');
+    }));
+  }
+
+  /** Celebratory toast for a milestone completed mid-game. */
+  milestoneToast(m: Milestone): void {
+    this.toastEl.innerHTML = `<span class="toast-ms">${ICONS.spark}<span><b>${m.title}</b>${m.reward ? `<br><small>Unlocked ${rewardName(m.reward)} · Pantry book</small>` : ''}</span></span>`;
+    this.toastEl.classList.add('show', 'milestone');
+    clearTimeout((this.toastEl as unknown as { _t?: number })._t);
+    (this.toastEl as unknown as { _t?: number })._t = window.setTimeout(() => this.toastEl.classList.remove('show', 'milestone'), 3200);
   }
 
   // ------------------------------------------------------------------ tutorial coach

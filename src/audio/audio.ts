@@ -145,6 +145,15 @@ export class AudioEngine {
     this.noise({ type: 'lowpass', freq: 420, q: 0.7, d: 0.09, gain: 0.07, when: 0.14 });
   }
 
+  /** Milestone chime: a warm bell-like major arpeggio. */
+  milestone(): void {
+    if (!this.throttle('milestone', 400)) return;
+    [0, 4, 7, 12, 16].forEach((st, i) => {
+      this.tone(523.25 * 2 ** (st / 12), { type: 'triangle', d: 0.5, gain: 0.07, when: i * 0.07 });
+      this.tone(523.25 * 2 ** (st / 12) * 2, { type: 'sine', d: 0.35, gain: 0.025, when: i * 0.07 + 0.01 });
+    });
+  }
+
   /** Little rising "pop" when a placed piece links up with matching food (no collection). */
   connect(links: number): void {
     if (!this.throttle('connect', 60)) return;

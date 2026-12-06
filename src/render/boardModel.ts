@@ -138,6 +138,8 @@ export interface BoardModel {
   worldToCell(p: THREE.Vector3): { x: number; y: number };
   setHighlights(cells: readonly (readonly [number, number])[], valid: boolean): void;
   clearHighlights(): void;
+  /** Tints the tray wood (Pantry cosmetics): multiply colour + a small emissive lift for pale woods. */
+  setTrayStyle(mul: string, lift: string): void;
   /** Gentle pulse on cells (e.g. group about to collect). */
   update(dt: number, t: number): void;
   setLeafMarkers(cells: readonly (readonly [number, number])[]): void;
@@ -258,6 +260,10 @@ export function createBoard(width: number, height: number): BoardModel {
         h.visible = true;
         h.position.copy(model.cellCenter(c[0], c[1], v)).setY(0.012);
       });
+    },
+    setTrayStyle(mul, lift) {
+      woodMat.color.set(mul);
+      woodMat.emissive.set(lift);
     },
     clearHighlights() { highlights.forEach((h) => (h.visible = false)); },
     setLeafMarkers(cells) {

@@ -12,8 +12,8 @@ more of the same food to collect them, and keep space open as autumn leaves star
 
 ## How to play
 
-- **Drag** a piece from one of the three tree-stump plates onto the tray. Or **click** a piece: it follows
-  the cursor over the tray (centred on it) and one click places it. On touch screens, tap a piece, tap a
+- **Drag** a piece from one of the three tree-stump plates onto the tray. Or **click** a piece: it sticks to
+  the cursor (centred on it) and one click on the tray drops it; click anywhere else to put it back. On touch screens, tap a piece, tap a
   spot to preview, and tap again to confirm. Pieces can be placed in any order.
 - **Rotate** by tapping the selected piece, the ↻ button, `R`, the mouse wheel, right-click, or a second
   finger while dragging.

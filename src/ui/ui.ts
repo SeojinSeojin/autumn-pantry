@@ -300,7 +300,7 @@ export class UI {
       <p class="sub">Help the squirrel stock the pantry before winter.</p>
       <div class="food-legend">${['Acorn', 'Chestnut', 'Mushroom', 'Pinecone', 'Berries'].map((n, i) => `<span>${FOOD_SVG[i]}${n}</span>`).join('')}</div>
       <ul class="rules">
-        <li>${gridIllustration(['.....', '.aaao', '.....', '.....'], C)}<span><b>Drag</b> food from the stumps onto the tray, or <b>click</b> a piece and then click where it goes (on touch screens, tap the spot and tap again to confirm). Tap the selected piece (or <span class="kbd">R</span>) to rotate it.</span></li>
+        <li>${gridIllustration(['.....', '.aaao', '.....', '.....'], C)}<span><b>Drag</b> food from the stumps onto the tray, or <b>click</b> a piece to pick it up and click where it goes (on touch screens, tap the spot and tap again to confirm). Tap the selected piece (or <span class="kbd">R</span>) to rotate it.</span></li>
         <li>${gridIllustration(['aa...', '.aa..', '..cc.', '...cc'], C)}<span>Connect <b>4 or more</b> of the same food side by side and the squirrel collects them. Diagonals don't count.</span></li>
         <li>${gridIllustration(['aab..', 'a.bb.', '.cc..', 'ccL..'], C)}<span><b>Mixed bundles</b> can finish two groups at once for a bonus. Bigger groups and streaks score more.</span></li>
         <li>${gridIllustration(['..L..', '.....', 'L.aaa', '..a..'], C)}<span>Each round <b>leaves</b> drift down onto the marked spots. Fill a spot to block its leaf, or collect food next to a leaf to sweep it away.</span></li>

@@ -147,13 +147,13 @@ test.describe('placing pieces', () => {
     expect(foodCount(s1.board)).toBe(0);
   });
 
-  test('mouse: click a piece, hover previews centred on the cursor, one click places', async ({ page }) => {
+  test('mouse: click a piece, it rides the cursor centred, one click places', async ({ page }) => {
     await boot(page, 'seed=TAPTAP');
     const s0 = await state(page);
     const piece = s0.tray[0]!;
     const from = await slotScreen(page, 0);
     await page.mouse.click(from.x, from.y);
-    const cell = await cellScreen(page, 3, 3);
+    const cell = await ap<{ x: number; y: number }>(page, 'cellScreen', 3, 3, 0.95); // the carried piece floats at lift height
     await page.mouse.move(cell.x, cell.y, { steps: 6 });
     expect(foodCount((await state(page)).board)).toBe(0); // hovering only previews
     await page.mouse.click(cell.x, cell.y);
@@ -185,11 +185,31 @@ test.describe('placing pieces', () => {
     test.skip(other < 0, 'needs a single piece');
     const f2 = await slotScreen(page, other);
     await page.mouse.click(f2.x, f2.y);
-    const busy = await cellScreen(page, 3, 3);
+    const busy = await ap<{ x: number; y: number }>(page, 'cellScreen', 3, 3, 0.95);
     await page.mouse.click(busy.x, busy.y);
     s = await state(page);
     expect(s.tray[other]).not.toBeNull();
     expect(await page.evaluate(() => (window as unknown as { __ap: { app: { view: { selectedSlot: number | null } } } }).__ap.app.view.selectedSlot)).toBe(other);
+  });
+
+  test('mouse: a clicked piece rides the cursor; clicking off the tray puts it back', async ({ page }) => {
+    await boot(page, 'seed=TAPTAP');
+    const s0 = await state(page);
+    const from = await slotScreen(page, 1);
+    await page.mouse.click(from.x, from.y);
+    const sel = () => page.evaluate(() => (window as unknown as { __ap: { app: { view: { selectedSlot: number | null } } } }).__ap.app.view.selectedSlot);
+    expect(await sel()).toBe(1);
+    // move far from the tray: still carried
+    const vp = page.viewportSize()!;
+    const far = await ap<{ x: number; y: number }>(page, 'cellScreen', 3, -5, 0.95); // well above the tray
+    const off = { x: Math.min(Math.max(far.x, 10), vp.width - 10), y: Math.max(far.y, 140) };
+    await page.mouse.move(off.x, off.y, { steps: 8 });
+    expect(await sel()).toBe(1);
+    await page.mouse.click(off.x, off.y);
+    expect(await sel()).toBeNull();
+    const s1 = await state(page);
+    expect(s1.tray).toEqual(s0.tray);
+    expect(foodCount(s1.board)).toBe(0);
   });
 
   test('touch: tap to select, tap to preview, tap again to confirm', async ({ page }) => {

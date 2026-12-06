@@ -42,6 +42,8 @@ interface DragState {
   active: boolean;
   target: THREE.Vector3;
   snap: { x: number; y: number; valid: boolean; near: boolean } | null;
+  /** Mouse click-to-carry: the piece follows the cursor with no button held; the next click drops it. */
+  sticky: boolean;
 }
 
 export const LIFT = 0.95;
@@ -365,6 +367,17 @@ export class GameView {
       if (s != null) this.rotate(s);
       return;
     }
+    if (this.drag?.sticky) {
+      // carrying a clicked piece: this click drops it, swaps it, or puts it back
+      const d = this.drag;
+      this.updateDragTarget(e.clientX, e.clientY);
+      const slot = this.slotAt(e.clientX, e.clientY);
+      if (d.snap?.valid) { this.endDrag(true); return; }
+      if (d.snap?.near) { this.audio.invalid(); this.squirrel.play('poke'); return; } // over the tray but blocked: keep carrying
+      this.endDrag(false);
+      if (slot != null && slot !== d.slot) this.press = { slot, x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType };
+      return;
+    }
     // Squirrel poke works even when the game is over.
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), this.stage.camera);
@@ -413,18 +426,19 @@ export class GameView {
 
   pointerUp(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
-    if (this.drag && e.pointerId === this.drag.pointerId) { this.endDrag(true); return; }
+    if (this.drag && e.pointerId === this.drag.pointerId) { if (!this.drag.sticky) this.endDrag(true); return; }
     if (this.press && e.pointerId === this.press.id) {
       const slot = this.press.slot;
       this.press = null;
       if (this.selected === slot) this.rotate(slot);
+      else if (e.pointerType === 'mouse') this.beginDrag(slot, e, true);
       else this.select(slot);
     }
   }
 
   pointerCancel(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
-    if (this.drag && e.pointerId === this.drag.pointerId) this.endDrag(false);
+    if (this.drag && e.pointerId === this.drag.pointerId && !this.drag.sticky) this.endDrag(false);
     if (this.press && e.pointerId === this.press.id) this.press = null;
   }
 
@@ -440,12 +454,13 @@ export class GameView {
     if (this.selected != null) this.select(null);
   }
 
-  private beginDrag(slot: number, e: PointerEvent): void {
+  private beginDrag(slot: number, e: PointerEvent, sticky = false): void {
     if (this.preview) this.clearPreview();
+    if (this.selected != null && this.selected !== slot) { const prev = this.selected; this.selected = null; this.layoutTraySlot(prev, true); }
     this.selected = slot;
-    this.drag = { slot, pointerId: e.pointerId, pointerType: e.pointerType, startX: e.clientX, startY: e.clientY, active: true, target: new THREE.Vector3(), snap: null };
+    this.drag = { slot, pointerId: e.pointerId, pointerType: e.pointerType, startX: e.clientX, startY: e.clientY, active: true, target: new THREE.Vector3(), snap: null, sticky };
     this.press = null;
-    try { this.stage.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (!sticky) { try { this.stage.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
     this.audio.pickup();
     for (const it of this.trayItems[slot]) it.visible = true;
     this.updateDragTarget(e.clientX, e.clientY);
@@ -465,8 +480,18 @@ export class GameView {
     const piece = this.game.tray[d.slot]!;
     const { cells, cx, cy } = this.pieceOffsets(piece, this.rotations[d.slot]);
     const fc = this.board.worldToCell(p);
-    const ax = Math.round(fc.x - cx), ay = Math.round(fc.y - cy);
+    let ax = Math.round(fc.x - cx), ay = Math.round(fc.y - cy);
     const { width, height } = this.game.board;
+    if (d.pointerType === 'mouse') {
+      // with a mouse the cursor is the aim: anywhere over the tray keeps the whole piece on it
+      const inside = (q: { x: number; y: number }) => { const ux = Math.round(q.x), uy = Math.round(q.y); return ux >= 0 && uy >= 0 && ux < width && uy < height; };
+      const ground = this.stage.screenToPlane(clientX, clientY, 0);
+      if (inside(fc) || (ground && inside(this.board.worldToCell(ground)))) {
+        const b = shapeBounds(cells);
+        ax = THREE.MathUtils.clamp(ax, 0, width - b.w);
+        ay = THREE.MathUtils.clamp(ay, 0, height - b.h);
+      }
+    }
     const near = cells.some(([x, y]) => x + ax >= -1 && y + ay >= -1 && x + ax <= width && y + ay <= height);
     const valid = near && this.game.canPlace(d.slot, this.rotations[d.slot], ax, ay);
     const prev = d.snap;

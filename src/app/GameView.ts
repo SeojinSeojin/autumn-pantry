@@ -809,8 +809,8 @@ export class GameView {
   private landImpact(it: FoodItem, at: THREE.Vector3, pieceSize: number): void {
     const rm = this.reducedMotion;
     const amp = rm ? 0.5 : 1;
-    this.effects.puff(at, '#fff6e6', rm ? 4 : 9, 1 + pieceSize * 0.08);
-    this.effects.ring(at, '#fff4da', 0.62, 0.4, 0.55);
+    this.effects.puff(at, '#e6c99a', rm ? 3 : 6, 0.85 + pieceSize * 0.06);
+    this.effects.ring(at, '#e9cfa2', 0.58, 0.36, 0.22);
     // items about to be collected only get a quick squash before their pop
     const flying = this.transient.has(it);
     this.tween(flying ? 0.14 : 0.42, 0, (k) => {
@@ -860,7 +860,7 @@ export class GameView {
       return;
     }
     const b = st.buzz * st.buzz, t = this.time;
-    g.rotation.set(st.x + b * 0.004 * Math.sin(t * 83), 0, st.z + b * 0.004 * Math.sin(t * 71 + 1.3));
+    g.rotation.set(st.x, 0, st.z);
     g.position.set(b * 0.012 * Math.sin(t * 67), st.y + b * 0.008 * Math.sin(t * 97 + 0.7), b * 0.012 * Math.sin(t * 59 + 2.1));
     g.updateMatrix();
     this.onBoard.clear();
@@ -905,7 +905,7 @@ export class GameView {
       const h = happy ? 0.16 : 0.05 / d;
       const delay = happy ? 0.04 : d * 0.035;
       const at = this.board.cellCenter(idx % W, Math.floor(idx / W));
-      if (happy) this.tween(0.01, delay, () => {}, () => { if (g === this.gen) this.effects.burst(at, FOOD_COLORS[it.type], 5, 0.5); });
+      if (happy) this.tween(0.01, delay, () => {}, () => { if (g === this.gen) this.effects.burst(at, FOOD_COLORS[it.type], 3, 0.35); });
       const tilt = happy ? 0 : (Math.random() - 0.5) * 0.12;
       this.tween(happy ? 0.34 : 0.24, delay, (k) => {
         if (g !== this.gen || this.cellItems[idx] !== it || this.transient.has(it)) return;
@@ -1387,7 +1387,7 @@ export class GameView {
       sq.pounceTo(land, () => {
         if (!alive) return;
         sq.carry({ update: (p) => { leaf.position.copy(p).add(new THREE.Vector3(0, 0.06, 0)); leaf.rotation.set(0.3, sq.root.rotation.y, 0.2); } });
-        this.effects.puff(land, '#fff6e6', 6, 0.9);
+        this.effects.puff(land, '#e6c99a', 6, 0.9);
         this.audio.chirp(true);
         sq.lookAt(null);
         sq.play('happy');

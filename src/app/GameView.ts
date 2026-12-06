@@ -805,12 +805,11 @@ export class GameView {
     this.emitTrayScreen();
   }
 
-  /** Per-item landing: squash-and-bounce, dust puff and an impact ring on the tile. */
+  /** Per-item landing: squash-and-bounce and a warm dust puff (no white flashes). */
   private landImpact(it: FoodItem, at: THREE.Vector3, pieceSize: number): void {
     const rm = this.reducedMotion;
     const amp = rm ? 0.5 : 1;
     this.effects.puff(at, '#e6c99a', rm ? 3 : 6, 0.85 + pieceSize * 0.06);
-    this.effects.ring(at, '#e9cfa2', 0.58, 0.36, 0.22);
     // items about to be collected only get a quick squash before their pop
     const flying = this.transient.has(it);
     this.tween(flying ? 0.14 : 0.42, 0, (k) => {

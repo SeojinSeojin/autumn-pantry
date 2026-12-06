@@ -1,5 +1,5 @@
 /**
- * Small, tasteful effects: additive sparkles (collections), soft dust puffs and expanding
+ * Small, tasteful effects: food-coloured flecks (collections), soft dust puffs and expanding
  * impact rings (placement landings). Fixed pools; no per-frame allocation.
  */
 import * as THREE from 'three';
@@ -12,18 +12,13 @@ function sparkleTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  // a soft round fleck (tinted by the food colour), no star or glint
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.25, 'rgba(255,248,225,0.85)');
-  g.addColorStop(1, 'rgba(255,240,200,0)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.95)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
-  // four-point star glint
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.beginPath();
-  ctx.moveTo(32, 4); ctx.lineTo(35, 29); ctx.lineTo(60, 32); ctx.lineTo(35, 35);
-  ctx.lineTo(32, 60); ctx.lineTo(29, 35); ctx.lineTo(4, 32); ctx.lineTo(29, 29); ctx.closePath();
-  ctx.fill();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -53,6 +48,7 @@ export class Effects {
   private pos = new Float32Array(POOL * 3);
   private col = new Float32Array(POOL * 3);
   private size = new Float32Array(POOL);
+  private baseSize = new Float32Array(POOL);
   private vel = new Float32Array(POOL * 3);
   private life = new Float32Array(POOL);
   private maxLife = new Float32Array(POOL);
@@ -94,12 +90,11 @@ export class Effects {
         uniform sampler2D map; varying vec3 vColor;
         void main() {
           vec4 t = texture2D(map, gl_PointCoord);
-          gl_FragColor = vec4(vColor * t.rgb, t.a * max(max(vColor.r, vColor.g), vColor.b));
+          gl_FragColor = vec4(vColor * t.rgb, t.a);
           #include <colorspace_fragment>
         }`,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
@@ -195,16 +190,17 @@ export class Effects {
       const r = Math.random() * spread;
       this.pos.set([at.x + Math.cos(a) * r * 0.3, at.y + 0.3, at.z + Math.sin(a) * r * 0.3], i * 3);
       this.vel.set([Math.cos(a) * r * 1.6, 1.4 + Math.random() * 1.6, Math.sin(a) * r * 1.6], i * 3);
-      const cc = c.clone().lerp(new THREE.Color('#fff6dc'), Math.random() * 0.6);
+      const cc = c.clone().multiplyScalar(0.8 + Math.random() * 0.3); // food-coloured flecks, never white
       this.baseCol.set([cc.r, cc.g, cc.b], i * 3);
       this.maxLife[i] = this.life[i] = 0.6 + Math.random() * 0.5;
-      this.size[i] = 0.18 + Math.random() * 0.22;
+      this.baseSize[i] = 0.12 + Math.random() * 0.14;
+      this.size[i] = 0;
     }
   }
 
   update(dt: number): void {
     for (let i = 0; i < POOL; i++) {
-      if (this.life[i] <= 0) { if (this.col[i * 3] !== 0) { this.col[i * 3] = this.col[i * 3 + 1] = this.col[i * 3 + 2] = 0; } continue; }
+      if (this.life[i] <= 0) { this.size[i] = 0; continue; }
       this.life[i] -= dt;
       const k = Math.max(0, this.life[i] / this.maxLife[i]);
       this.vel[i * 3 + 1] -= 2.6 * dt;
@@ -213,10 +209,11 @@ export class Effects {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      const fade = Math.sin(k * Math.PI) * 0.9;
-      this.col[i * 3] = this.baseCol[i * 3] * fade;
-      this.col[i * 3 + 1] = this.baseCol[i * 3 + 1] * fade;
-      this.col[i * 3 + 2] = this.baseCol[i * 3 + 2] * fade;
+      // normal blending: keep the colour, grow in quickly and shrink away (no darkening, no glow)
+      this.size[i] = this.baseSize[i] * Math.min(1, (1 - k) * 8) * Math.min(1, k * 2.5);
+      this.col[i * 3] = this.baseCol[i * 3];
+      this.col[i * 3 + 1] = this.baseCol[i * 3 + 1];
+      this.col[i * 3 + 2] = this.baseCol[i * 3 + 2];
     }
     const g = this.points.geometry;
     g.attributes.position.needsUpdate = true;

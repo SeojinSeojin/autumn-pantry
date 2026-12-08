@@ -51,7 +51,8 @@ export class FoodRenderer {
     });
     geometries.forEach((g) => {
       const mesh = new THREE.InstancedMesh(g, this.material, CAPACITY);
-      mesh.castShadow = true;
+      // one shadow per item: the soft contact blob below (it also shows height while carried), no sun shadow
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.count = 0;
       mesh.frustumCulled = false;

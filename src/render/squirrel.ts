@@ -42,6 +42,7 @@ interface Hop { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; 
 export class Squirrel {
   readonly root = new THREE.Group();
   private model = new THREE.Group();
+  private contactShadow: THREE.Mesh | null = null;
   private bones: Record<'root' | 'hips' | 'chest' | 'head', THREE.Bone>;
   private tail: THREE.Bone[] = [];
   private eyes = new THREE.Group();
@@ -157,7 +158,7 @@ export class Squirrel {
     skinned.add(rootB);
     skinned.updateMatrixWorld(true);
     skinned.bind(new THREE.Skeleton(boneList));
-    skinned.castShadow = true;
+    skinned.castShadow = false; // one shadow: the soft contact shadow below
     skinned.receiveShadow = true;
     skinned.frustumCulled = false;
     this.mesh = skinned;
@@ -193,6 +194,7 @@ export class Squirrel {
     shadow.position.set(0, 0.01, -0.15);
     shadow.name = 'squirrel-shadow';
     this.root.add(shadow);
+    this.contactShadow = shadow;
 
     // "Zzz" sprite for sleeping
     const zc = document.createElement('canvas');
@@ -488,6 +490,7 @@ export class Squirrel {
     const sq = THREE.MathUtils.clamp(this.squash, -0.3, 0.3);
     this.model.scale.set(this.scale * (1 - sq * 0.5), this.scale * (1 + sq + bodyStretch - gaitStretch * 0.4), this.scale * (1 - sq * 0.5 + gaitStretch));
     this.model.position.y = hopLift + extraLift;
+    if (this.contactShadow) this.contactShadow.scale.setScalar(Math.max(0.55, 1 - (hopLift + extraLift) * 0.8));
     this.model.rotation.y = spin;
     this.model.rotation.x = gaitPitch;
     hips.rotation.x = leanX * 0.4;
@@ -538,7 +541,7 @@ export class Squirrel {
     if (id === 'none') return;
     const g = new THREE.Group();
     const mat = (color: string, map?: THREE.Texture) => new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.85 });
-    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; g.add(mesh); return mesh; };
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(geo, m); g.add(mesh); return mesh; };
     if (id === 'scarf') {
       const stripes = stripeTexture(['#c4553a', '#c4553a', '#e9c27a', '#c4553a', '#c4553a', '#7a8a52']);
       const ring = add(new THREE.TorusGeometry(1, 0.28, 10, 28), mat('#ffffff', stripes));

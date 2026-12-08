@@ -25,9 +25,11 @@ export interface Settings {
   ambience: number;
   quality: 'auto' | 'low' | 'medium' | 'high';
   reducedMotion: 'auto' | 'on' | 'off';
+  /** Anonymous play stats (GoatCounter). Only sent when configured at build time. */
+  stats: 'on' | 'off';
 }
 
-export const DEFAULT_SETTINGS: Settings = { sfx: 0.8, music: 0.45, ambience: 0.5, quality: 'auto', reducedMotion: 'auto' };
+export const DEFAULT_SETTINGS: Settings = { sfx: 0.8, music: 0.45, ambience: 0.5, quality: 'auto', reducedMotion: 'auto', stats: 'on' };
 
 export interface Cosmetics { tray: TrayStyleId; accessory: AccessoryId }
 

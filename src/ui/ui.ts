@@ -289,6 +289,11 @@ export class UI {
       <label class="setting"><span>Reduced motion</span><select data-k="reducedMotion">
         ${[['auto', 'Follow system'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => `<option value="${v}" ${s.reducedMotion === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>
+      <div class="section-title">Privacy</div>
+      <label class="setting"><span>Anonymous play stats</span><select data-k="stats">
+        ${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<option value="${v}" ${s.stats === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select></label>
+      <p class="small-print">Counts visits and coarse game events (no cookies, no personal data) to help improve the game.</p>
       <div class="btn-row">
         <button class="btn" data-act="tutorial">Replay tutorial</button>
         <button class="btn" data-act="restart">${ICONS.restart} Restart</button>

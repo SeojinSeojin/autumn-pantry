@@ -58,7 +58,7 @@ npm run preview      # serve dist/ at http://127.0.0.1:4188
 
 ```bash
 npm test             # Vitest: rules, scoring, RNG/daily determinism, persistence, sharing,
-                     # asset licensing/manifest checks, balance regression guards (75 tests)
+                     # asset licensing/manifest checks, balance regression guards (81 tests)
 npx playwright install chromium
 npm run test:e2e     # Playwright on the production build, desktop + Pixel 7 touch profiles (56 tests)
 npm run simulate -- --games 200            # balance simulator (random / greedy / planner)
@@ -79,6 +79,18 @@ The build is fully static with relative paths (`base: './'`), so it works from a
   Upload it as an HTML project and tick "This file will be played in the browser" (suggested viewport
   1280×800, enable "Mobile friendly" and "Fullscreen button").
 - **Any static host**: upload the contents of `dist/`.
+
+### Analytics (optional)
+
+Anonymous play stats use [GoatCounter](https://www.goatcounter.com) (free for reasonable public use, no
+cookies, no personal data). The game sends GoatCounter's documented `/count` pixel requests itself, with no
+third-party script: one page view plus coarse events (`game-start`, `game-over` with a score *range*,
+`tutorial-start`/`tutorial-finished`, `milestone`, `pantry-open`, `share`). See `src/meta/analytics.ts`.
+
+It is **off unless configured**: create a site at goatcounter.com, then set its code as a repo variable,
+e.g. `gh variable set GOATCOUNTER_CODE --body my-code` (or `VITE_GOATCOUNTER=my-code npm run build`
+locally). Nothing is sent from localhost, in `?test=1`, with Do Not Track / Global Privacy Control on, or when
+the player turns *Settings → Anonymous play stats* off.
 
 The app has no backend, accounts or paid services; records, settings, tutorial state and the in-progress
 game (per mode) are stored in `localStorage`. The renderer/logic split keeps it ready for desktop packaging

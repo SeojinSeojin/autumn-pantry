@@ -28,6 +28,7 @@ import {
   type Milestone, type PantryTotals,
 } from '../meta/pantry';
 import type { Cosmetics } from '../persist/storage';
+import { Analytics, scoreBucket, shouldTrack } from '../meta/analytics';
 
 const SQUIRREL_ASSET = 'characters/squirrel.glb';
 
@@ -57,6 +58,13 @@ export class App {
   private paused = false;
   private lastInputAt = performance.now();
   readonly testMode = new URLSearchParams(location.search).has('test');
+  private analytics = new Analytics((import.meta.env.VITE_GOATCOUNTER as string | undefined) || null, () => shouldTrack({
+    code: import.meta.env.VITE_GOATCOUNTER as string | undefined,
+    optedOut: this.settings.stats === 'off',
+    testMode: this.testMode,
+    hostname: location.hostname,
+    doNotTrack: navigator.doNotTrack === '1' || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true,
+  }));
   private botRng = new Rng('test-bot');
   // Pantry book
   private pantry: PantryTotals = this.persist.getPantry();
@@ -131,6 +139,7 @@ export class App {
     this.stage.resize();
 
     this.bindInput();
+    this.analytics.pageview(document.title, referrerOrigin(), { w: screen.width, h: screen.height, scale: window.devicePixelRatio || 1 });
     this.chooseInitialGame();
     // Compile shaders behind the loading screen to avoid a first-frame hitch.
     try { await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera); } catch { /* optional */ }
@@ -269,6 +278,7 @@ export class App {
     this.view.inputEnabled = true;
     this.view.clearBasket();
     this.view.attach(game, true);
+    this.analytics.track('game-start', `${mode}${game.stats.piecesPlaced > 0 ? ' (resumed)' : ''}`);
     if (this.squirrel.isSleeping) this.squirrel.wake();
     this.applySeason(game.round);
     this.ui.setMode(mode, this.dateKey);
@@ -324,6 +334,7 @@ export class App {
     this.unlocked = [...this.unlocked, ...fresh.map((m) => m.id)];
     this.persist.setUnlocked(this.unlocked);
     this.gameMilestones.push(...fresh);
+    for (const m of fresh) this.analytics.track('milestone', m.id, true);
     if (toast) {
       fresh.forEach((m, i) => setTimeout(() => { this.ui.milestoneToast(m); this.audio.milestone(); }, 900 + i * 3400));
     }
@@ -331,6 +342,7 @@ export class App {
 
   private openPantry(): void {
     if (this.tutorialStep >= 0) return;
+    this.analytics.track('pantry-open', undefined, true);
     this.ui.openPantry({ totals: this.pantry, unlocked: this.unlocked, cosmetics: { ...this.cosmetics } }, (c) => {
       this.cosmetics = c;
       this.persist.setCosmetics(c);
@@ -392,6 +404,7 @@ export class App {
     newRecord = newRecord && g.score > 0;
     this.persist.addGameToStats(g.stats.itemsCollected, g.stats.longestStreak, g.stats.largestGroup);
     this.recordPantry(applyGameEnd(this.pantry, g.stats, g.score, this.mode), false);
+    this.analytics.track('game-over', `${this.mode} · score ${scoreBucket(g.score)}`);
     const milestones = this.gameMilestones.slice();
     this.persist.setSave(this.mode, null);
     this.gameOverTimer = window.setTimeout(() => {
@@ -409,6 +422,7 @@ export class App {
   }
 
   private async share(): Promise<void> {
+    this.analytics.track('share', this.mode);
     const id = this.mode === 'daily' ? this.dateKey : this.seedCode;
     const base = location.href.startsWith('http') ? location.href : 'https://example.invalid/';
     const url = buildChallengeUrl(base, this.mode, id);
@@ -438,6 +452,7 @@ export class App {
     this.ui.closeModal();
     this.persistGame();
     this.tutorialStep = 0;
+    this.analytics.track('tutorial-start', undefined, true);
     this.gameOverShown = false;
     this.view.inputEnabled = true;
     this.view.allowIdleScripts = false;
@@ -483,6 +498,7 @@ export class App {
   }
 
   private finishTutorial(startNew = true): void {
+    if (this.tutorialStep >= 0) this.analytics.track('tutorial-finished', undefined, true);
     this.tutorialStep = -1;
     this.view.allowIdleScripts = !this.testMode;
     this.persist.setTutorialDone(true);
@@ -645,4 +661,13 @@ export class App {
       setCosmetics: (c: Cosmetics) => { this.cosmetics = c; this.persist.setCosmetics(c); this.applyCosmetics(); },
     };
   }
+}
+
+/** Only the referring site's origin (never a full URL), and nothing for same-site navigation. */
+function referrerOrigin(): string | undefined {
+  try {
+    if (!document.referrer) return undefined;
+    const o = new URL(document.referrer).origin;
+    return o === location.origin ? undefined : o;
+  } catch { return undefined; }
 }

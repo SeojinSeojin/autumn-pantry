@@ -1,6 +1,7 @@
 // Records a self-playing demo of the game: a bot (planner strategy) plays with real mouse drags while
 // Chrome's screencast captures frames. Frames are resampled to a constant frame rate and encoded to
 // H.264 MP4 by scripts/encode-frames.swift (macOS, AVFoundation), so no ffmpeg is needed.
+// For a GIF, run with DEMO_KEEP=1 and pass the kept list.txt to scripts/encode-gif.swift.
 //
 //   npm run build && npm run preview      (in another terminal)
 //   npm run record-demo -- [baseUrl] [outDir] [seconds]   (default outDir: videos/, gitignored)

@@ -440,12 +440,14 @@ test.describe('pantry book & squirrel', () => {
   });
 
   test('idle scenes play through and leave nothing behind; a restart aborts them', async ({ page }) => {
+    // scenes run on game time, which slows down on software-rendered CI (frame dt is capped), so allow plenty
+    test.setTimeout(240_000);
     await boot(page);
     const sq = () => page.evaluate(() => (window as unknown as { __ap: { squirrel(): { scripted: boolean } } }).__ap.squirrel());
     for (const kind of ['bury', 'leaf'] as const) {
       expect(await ap<boolean>(page, 'squirrelScene', kind)).toBe(true);
       expect((await sq()).scripted).toBe(true);
-      await expect.poll(async () => (await sq()).scripted, { timeout: 15_000 }).toBe(false);
+      await expect.poll(async () => (await sq()).scripted, { timeout: 90_000 }).toBe(false);
       expect((await state(page)).visualCount.orphans).toBe(0);
     }
     expect(await ap<boolean>(page, 'squirrelScene', 'bury')).toBe(true);
